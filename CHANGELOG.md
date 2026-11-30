@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.7.25 - 2026-11-30
+
+### 🐛 修复
+- **BUG-033：域名切换后仍 0 图**。`failover_domain()` 切换域名时同步清理上游 `CacheRegistry.REGISTRY[option]`，避免 `check_photo` 复用坏节点写下的 `page_arr=[]`
+- **域名不再被永久收窄**：切换时保留 `candidates[cursor:]`，候选耗尽恢复完整列表；不再把 `option.client.domain` 固定成单域名
+- **`_album_dirs` 按存储根目录隔离**：key 改为 `<storage_root>|<album_id>`，切换 `storage_dir` / 隔离测试时不会命中旧目录；旧 `album_id` key 仍兼容读取
+
+### 🧪 测试
+- 新增 CacheRegistry 清理（切换/耗尽）、候选剩余列表、storage 目录隔离测试；全量 117 项 unittest 通过（jmcomic 2.7.12 安装版 + 2.7.11 源码）
+- `ruff check .`、`compileall` 通过
+
 ## v0.7.24 - 2026-11-30
 
 ### 🐛 修复

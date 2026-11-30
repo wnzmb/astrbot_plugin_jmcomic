@@ -39,8 +39,11 @@ class CacheService:
         album_id = str(album_id).strip()
         base_resolved = self.settings.download_base_dir.resolve()
 
-        # 1) 下载钩子记录的目录最准确
-        recorded = ProgressDownloader._album_dirs.get(album_id)
+        # 1) 下载钩子记录的目录最准确（key 含存储根目录，避免旧 storage_dir 串台）
+        recorded = ProgressDownloader._album_dirs.get(f"{base_resolved}|{album_id}")
+        if not recorded:
+            # 兼容旧版本/测试直接写入的纯 album_id key
+            recorded = ProgressDownloader._album_dirs.get(album_id)
         if recorded:
             folder = Path(recorded)
             if folder.is_dir() and self.album_dir_has_images(folder):

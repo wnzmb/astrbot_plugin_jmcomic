@@ -13,11 +13,15 @@ from astrbot_plugin_jmcomic.core.client import JmClientManager  # noqa: E402
 
 class DomainFailoverTest(unittest.TestCase):
     def _manager(self, domains):
+        class FakeOption:
+            def __init__(self):
+                self.client = SimpleNamespace(
+                    domain={"api": list(domains)}
+                )
+
         settings = SimpleNamespace(
             client_type="api",
-            option=SimpleNamespace(
-                client=SimpleNamespace(domain={"api": list(domains)})
-            ),
+            option=FakeOption(),
         )
         manager = object.__new__(JmClientManager)
         manager.settings = settings
@@ -35,7 +39,10 @@ class DomainFailoverTest(unittest.TestCase):
         )
 
         self.assertTrue(manager.failover_domain())
-        self.assertEqual(settings.option.client.domain["api"], ["b.example"])
+        self.assertEqual(
+            settings.option.client.domain["api"],
+            ["b.example", "c.example"],
+        )
         self.assertIsNone(manager._cached_client)
         self.assertEqual(manager._cached_at, 0.0)
 
@@ -43,7 +50,28 @@ class DomainFailoverTest(unittest.TestCase):
         self.assertEqual(settings.option.client.domain["api"], ["c.example"])
 
         self.assertFalse(manager.failover_domain())
-        self.assertEqual(settings.option.client.domain["api"], ["c.example"])
+        # 候选耗尽后恢复完整列表，供下一条命令重新尝试
+        self.assertEqual(
+            settings.option.client.domain["api"],
+            ["a.example", "b.example", "c.example"],
+        )
+
+    def test_failover_clears_option_cache_registry(self):
+        manager, settings = self._manager(["a.example", "b.example"])
+        registry = jmcompat.attr(
+            "CacheRegistry", module_name="jmcomic.jm_option"
+        ) or jmcompat.attr("CacheRegistry")
+        try:
+            registry.REGISTRY[settings.option] = {"stale": "empty page_arr"}
+            self.assertTrue(manager.failover_domain())
+            self.assertNotIn(settings.option, registry.REGISTRY)
+
+            # 候选耗尽恢复完整列表时也要清理，避免下一条命令复用空数据
+            registry.REGISTRY[settings.option] = {"stale": "empty page_arr"}
+            self.assertFalse(manager.failover_domain())
+            self.assertNotIn(settings.option, registry.REGISTRY)
+        finally:
+            registry.REGISTRY.pop(settings.option, None)
 
     def test_single_domain_has_nothing_to_fail_over(self):
         manager, settings = self._manager(["only.example"])

@@ -144,7 +144,11 @@ class _ProgressHooks:
             base_dir = Path(self.option.dir_rule.base_dir).resolve()
             rel_path = Path(img_save_path).resolve().relative_to(base_dir)
             if rel_path.parts:
-                ProgressDownloader._album_dirs[album_id] = str(base_dir / rel_path.parts[0])
+                # key 带存储根目录，避免切换 storage_dir / 隔离测试时命中旧目录
+                album_dir_key = f"{base_dir}|{album_id}"
+                ProgressDownloader._album_dirs[album_dir_key] = str(
+                    base_dir / rel_path.parts[0]
+                )
         except Exception:
             pass
 

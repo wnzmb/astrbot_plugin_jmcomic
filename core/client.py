@@ -163,6 +163,16 @@ class JmClientManager:
         self._domain_candidates = list(dict.fromkeys(candidates))
         self._domain_cursor = 0 if self._domain_candidates else -1
 
+    def _clear_option_cache(self, option):
+        """清理上游以 option 为 key 的 album/photo 缓存。"""
+        registry = jmcompat.attr(
+            "CacheRegistry", module_name="jmcomic.jm_option"
+        )
+        if registry is None:
+            registry = jmcompat.attr("CacheRegistry")
+        if registry is not None and hasattr(registry, "REGISTRY"):
+            registry.REGISTRY.pop(option, None)
+
     def failover_domain(self):
         """当前域名返回空图片时，切到下一个候选域名。
 
@@ -175,14 +185,30 @@ class JmClientManager:
             if len(self._domain_candidates) < 2:
                 return False
             next_cursor = self._domain_cursor + 1
+            option = self.settings.option
             if next_cursor >= len(self._domain_candidates):
+                # 本轮候选耗尽：恢复完整列表，供下一条命令重新尝试
+                self._domain_cursor = -1
+                option.client.domain = {
+                    self._domain_key(): list(self._domain_candidates)
+                }
+                self._cached_client = None
+                self._cached_at = 0.0
+                self._clear_option_cache(option)
                 return False
+
             self._domain_cursor = next_cursor
-            domain = self._domain_candidates[next_cursor]
-            self.settings.option.client.domain = {self._domain_key(): [domain]}
+            # 保留剩余候选，避免把 option 永久收窄成单域名
+            remaining = self._domain_candidates[next_cursor:]
+            option.client.domain = {self._domain_key(): remaining}
             self._cached_client = None
             self._cached_at = 0.0
-            logger.warning(f"当前域名未返回图片，切换域名重试: {domain}")
+            # 上游 CacheRegistry 以 option 为 key 缓存 album/photo；换域名后必须
+            # 清掉，否则 check_photo 会复用坏节点写下的 page_arr=[]，继续 0 图。
+            self._clear_option_cache(option)
+            logger.warning(
+                f"当前域名未返回图片，切换域名重试: {remaining[0] if remaining else ''}"
+            )
             return True
 
     def refresh_client(self):
