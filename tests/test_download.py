@@ -64,6 +64,36 @@ class DownloadCompleteTest(unittest.TestCase):
                 )
             )
 
+    def test_album_cache_ready_ignores_inflated_album_page_count(self):
+        """BUG-034：album.page_count 虚高时不能把完整逐章缓存判成缺失。"""
+        class FakeCache:
+            def album_cache_complete(self, folder, chapters):
+                return True
+
+            def chapter_dir(self, photo, album_dir=None):
+                return Path(album_dir) / str(photo.photo_id)
+
+            def chapter_images(self, chapter):
+                return [f"{index:05}.jpg" for index in range(175)]
+
+        service = DownloadService(SimpleNamespace(), None, FakeCache(), None)
+        chapters = [SimpleNamespace(photo_id="1")]
+
+        self.assertTrue(
+            service.album_cache_ready(
+                Path("x"), chapters, expected_pages=185
+            )
+        )
+
+    def test_album_cache_ready_requires_each_chapter_complete(self):
+        class FakeCache:
+            def album_cache_complete(self, folder, chapters):
+                return False
+
+        service = DownloadService(SimpleNamespace(), None, FakeCache(), None)
+
+        self.assertFalse(service.album_cache_ready(Path("x"), [object()]))
+
     def test_should_skip_image_beyond_page_limit(self):
         from astrbot_plugin_jmcomic.core.downloader import _should_skip_image
 

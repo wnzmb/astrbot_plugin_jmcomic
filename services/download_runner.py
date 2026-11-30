@@ -219,7 +219,6 @@ class DownloadRunner:
                 try:
                     async for message in self.download.download_album_progress(
                         event, target_id, holder, chapters=chapters,
-                        expected_pages=getattr(album, "page_count", 0),
                     ):
                         sent_messages += 1
                         yield message
