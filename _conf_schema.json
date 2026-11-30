@@ -36,7 +36,7 @@
     "type": "string",
     "default": "",
     "description": "镜像站域名",
-    "hint": "可填多个，英文逗号分隔，插件会优先使用你填的域名，全部失败后回落内置域名；填写后关闭上游自动更新。留空则使用内置域名并允许上游自动更新。例如 www.cdngwc.club,www.cdngwc.net"
+    "hint": "可填多个，英文逗号分隔。填了 domain：自动关闭上游域名自动更新（FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN=False），保证你的列表优先，并在末尾追加内置静态域名做兜底；没填 domain：保持开启，跟随上游自动更新。例如 www.cdngwc.club,www.cdngwc.net"
   },
   "use_proxy": {
     "type": "bool",
