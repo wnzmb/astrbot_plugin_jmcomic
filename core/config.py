@@ -76,11 +76,20 @@ def _build_option(
     module_config = jmcompat.attr("JmModuleConfig")
     api_domain_list = getattr(module_config, "DOMAIN_API_LIST", []) or []
 
+    # 用户显式配置 domain 时关闭上游自动更新。否则即使只使用自定义列表，
+    # 当列表恰好等于内置 DOMAIN_API_LIST 时，update_old_api_domain() 仍会
+    # 用自动更新列表覆盖（可能含返回空图片的坏节点）。
+    if client_type == "api" and hasattr(
+        module_config, "FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN"
+    ):
+        module_config.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN = not bool(custom_domains)
+
     # 根据用户配置选择客户端类型：
     #   api  = API 客户端（移动端接口），功能全：收藏添加、评论翻页、签到、用户信息
     #   html = HTML 客户端（网页端接口），收藏/评论/签到受限；插件未提供分类浏览命令
     if client_type == "api":
-        # 用户自定义域名优先，随后追加 jmcomic 内置的 API 域名作为兜底
+        # 自定义域名优先，末尾追加内置静态域名作为兜底。上游自动更新已在上面
+        # 关闭，因此不会再出现“集合等于默认列表就被覆盖”的问题。
         api_domains = list(custom_domains)
         for d in api_domain_list:
             if d not in api_domains:

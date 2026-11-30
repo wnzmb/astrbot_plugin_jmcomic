@@ -37,6 +37,9 @@ class JmClientManager:
         # 订阅检查会通过 asyncio.to_thread(get_client) 在线程里登录，
         # 命令协程可能同时调用 get_client；用线程锁覆盖“检查缓存 + 登录”。
         self._client_lock = threading.RLock()
+        # 空 page_arr 节点轮换：首次失败时记录实际域名列表，之后按顺序切换
+        self._domain_candidates: list[str] = []
+        self._domain_cursor = -1
 
     def _sync_generation(self):
         """jmcomic 模块被重载后，重建 option 与客户端。
@@ -55,6 +58,9 @@ class JmClientManager:
             self.settings.refresh_option()
         except Exception as e:
             logger.warning(f"jmcomic 重载后重建 option 失败，继续使用旧配置: {e}")
+        # 换代后域名列表可能来自新的上游配置，重新探测
+        self._domain_candidates = []
+        self._domain_cursor = -1
         logger.info("检测到 jmcomic 模块被重载，已重建客户端")
 
     def _login(self, client):
@@ -120,6 +126,64 @@ class JmClientManager:
     async def get_client_async(self):
         """异步版 ``get_client()``：把可能包含登录网络请求的调用挪出事件循环。"""
         return await asyncio.to_thread(self.get_client)
+
+    def _domain_key(self):
+        """当前客户端类型对应的 domain 配置键。"""
+        client_type = str(getattr(self.settings, "client_type", "api") or "api")
+        return "html" if client_type.lower() == "html" else "api"
+
+    def _current_domains(self):
+        """从 option.client.domain 里取当前类型的域名列表。"""
+        option = getattr(self.settings, "option", None)
+        client_conf = getattr(option, "client", None)
+        domain_conf = getattr(client_conf, "domain", None)
+        if hasattr(domain_conf, "src_dict"):
+            domain_conf = domain_conf.src_dict
+        if isinstance(domain_conf, dict):
+            domain_conf = domain_conf.get(self._domain_key(), [])
+        if isinstance(domain_conf, str):
+            return [domain_conf] if domain_conf else []
+        try:
+            return [str(d) for d in (domain_conf or []) if d]
+        except TypeError:
+            return []
+
+    def _ensure_domain_candidates(self):
+        """首次轮换时记录当前 client 实际使用的域名顺序。"""
+        if self._domain_candidates:
+            return
+        candidates = []
+        try:
+            client = self.get_client()
+            candidates = [str(d) for d in client.get_domain_list() if d]
+        except Exception as e:
+            logger.warning(f"获取当前域名列表失败，改用配置域名: {e}")
+        if not candidates:
+            candidates = self._current_domains()
+        self._domain_candidates = list(dict.fromkeys(candidates))
+        self._domain_cursor = 0 if self._domain_candidates else -1
+
+    def failover_domain(self):
+        """当前域名返回空图片时，切到下一个候选域名。
+
+        返回 True 表示已切换并重建缓存客户端；False 表示没有更多候选。
+        调用方通常在下一次下载尝试前重新 ``get_client()``。
+        """
+        with self._client_lock:
+            self._sync_generation()
+            self._ensure_domain_candidates()
+            if len(self._domain_candidates) < 2:
+                return False
+            next_cursor = self._domain_cursor + 1
+            if next_cursor >= len(self._domain_candidates):
+                return False
+            self._domain_cursor = next_cursor
+            domain = self._domain_candidates[next_cursor]
+            self.settings.option.client.domain = {self._domain_key(): [domain]}
+            self._cached_client = None
+            self._cached_at = 0.0
+            logger.warning(f"当前域名未返回图片，切换域名重试: {domain}")
+            return True
 
     def refresh_client(self):
         """登录态被服务端判定失效时，丢弃缓存并重新登录。"""

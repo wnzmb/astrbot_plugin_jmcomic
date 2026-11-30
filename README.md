@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.23-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.24-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -43,7 +43,7 @@
    - 客户端类型：api（推荐，功能全）或 html（备选，部分页面解析更稳；两种客户端都未提供分类浏览命令）
    - 用户名：你的站点账号（可选，签到/收藏需要）
    - 密码：你的站点密码（可选）
-   - 镜像站域名：你能访问的镜像站（支持多个，用英文逗号分隔，自动切换可用的）
+   - 镜像站域名：你能访问的镜像站（支持多个，用英文逗号分隔，优先使用你填的列表，全部失败后回落内置域名；填写后关闭上游自动更新）
    - 号主ID `owner_ids`：JM 账号号主的发送者 ID，多个用英文逗号分隔；签到、收藏、用户信息只允许号主使用。QQ 官方机器人填 openid，可先发 `/jmwhoami` 查看
    - 群聊白名单 `enabled_groups`：只允许这些群号使用插件，英文逗号分隔；留空表示不限制。关闭 `allow_group` 时所有群禁用，私聊不受影响
    - 下载并发数、请求超时 `request_timeout`（默认 15 秒）、请求重试 `client_retry_times`（默认 5 次）：根据自己网络调整
@@ -152,7 +152,7 @@
 
 > **PDF/ZIP 合并规则已分开**：PDF 按 `pdf_page_limit` 页数分册，**整话优先，只有单话超过上限时才按页切分**（例如 500 页按默认 100 页切成 5 册）；显式页段只打包所选页段。ZIP 同时受 `zip_group_size` 话数和 `zip_page_limit` 页数约束，先到哪个就封口，单话超限也会按页切分。命令里的 `-g` 已取消，统一在插件配置页修改，批量或 `-c` 选话同样生效。
 
-> **下载重试**：2.7.12+ 客户端内置主站/图床域名失败计数与切换；2.7.11 及以前由插件注入 `advanced_retry` 提供请求级域名轮询。整本/单章下载失败时还会按 `download_retry_times` 和 `download_retry_interval` 重试，已下载图片会复用缓存，不会从头重下。
+> **下载重试**：2.7.12+ 客户端内置主站/图床域名失败计数与切换；2.7.11 及以前由插件注入 `advanced_retry` 提供请求级域名轮询。整本/单章下载失败时还会按 `download_retry_times` 和 `download_retry_interval` 重试，已下载图片会复用缓存，不会从头重下。若某节点返回空图片（HTTP 200 但 `page_arr` 为空），插件会自动切换域名重试；全部失败会明确提示更换 `domain`。
 >
 > **缓存复用**：整本、选话、批量下载都会先查图片缓存；命中时直接复用，不重复下载。为压缩消息数量，不再单独发送缓存命中提示。
 >

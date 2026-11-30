@@ -61,7 +61,8 @@ class DownloadService:
             return
 
         attempts = self._retry_attempts()
-        for attempt in range(1, attempts + 1):
+        max_attempts = max(attempts, 8)
+        for attempt in range(1, max_attempts + 1):
             jm = jmcompat.module()
             if jm is None:
                 raise RuntimeError("未找到可用的 jmcomic，请检查插件依赖")
@@ -115,13 +116,34 @@ class DownloadService:
                         "缺失图片已保留缓存，稍后重跑命令可继续补齐。"
                     )
                     return
+                if attempt < max_attempts and await asyncio.to_thread(
+                    self.client.failover_domain
+                ):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 API 节点未返回可用图片，已切换域名重试..."
+                    )
+                    await asyncio.sleep(self._retry_interval())
+                    continue
                 raise
 
             folder = self.cache.find_album_dir(album_id)
+            if folder is None or not self.cache.album_dir_has_images(folder):
+                if attempt < max_attempts and await asyncio.to_thread(
+                    self.client.failover_domain
+                ):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 API 节点未返回任何图片，已切换域名重试..."
+                    )
+                    await asyncio.sleep(self._retry_interval())
+                    continue
+                holder["dir"] = None
+                yield self.messaging.plain(event,
+                    "❌ 下载失败：当前 API 节点未返回任何图片，已尝试切换域名仍失败。"
+                    "请在配置中更换 domain 或稍后重试。"
+                )
+                return
             holder["dir"] = folder
-            if folder is None:
-                yield self.messaging.plain(event, "⚠️ 下载完成但找不到漫画目录")
-            elif chapters and not self.album_cache_ready(folder, chapters, expected_pages):
+            if chapters and not self.album_cache_ready(folder, chapters, expected_pages):
                 holder["partial"] = True
                 yield self.messaging.plain(event,
                     "⚠️ 下载结束但仍有话缺失，将先发送已完成话；"
@@ -187,8 +209,9 @@ class DownloadService:
             return folder
 
         attempts = self._retry_attempts()
+        max_attempts = max(attempts, 8)
         result = None
-        for attempt in range(1, attempts + 1):
+        for attempt in range(1, max_attempts + 1):
             jm = jmcompat.module()
             if jm is None:
                 raise RuntimeError("未找到可用的 jmcomic，请检查插件依赖")
@@ -204,6 +227,21 @@ class DownloadService:
                         self.client.current_option(),
                         downloader=ProgressDownloader.current_impl(),
                         control=control,
+                    )
+                folder = self.cache.chapter_dir(photo, album_dir)
+                if folder is None or not self.cache.album_dir_has_images(folder):
+                    if attempt < max_attempts and await asyncio.to_thread(
+                        self.client.failover_domain
+                    ):
+                        logger.warning(
+                            "当前 API 节点未返回任何图片，切换域名重试单章下载"
+                        )
+                        result = None
+                        await asyncio.sleep(self._retry_interval())
+                        continue
+                    raise RuntimeError(
+                        "当前 API 节点未返回任何图片，已尝试切换域名仍失败；"
+                        "请在配置中更换 domain 或稍后重试"
                     )
                 break
             except asyncio.CancelledError:
@@ -227,6 +265,15 @@ class DownloadService:
                         f"先使用已下载图片: {e}"
                     )
                     return folder
+                if attempt < max_attempts and await asyncio.to_thread(
+                    self.client.failover_domain
+                ):
+                    logger.warning(
+                        "单章下载失败且没有图片，切换域名重试"
+                    )
+                    result = None
+                    await asyncio.sleep(self._retry_interval())
+                    continue
                 raise
         if result is None:
             return None

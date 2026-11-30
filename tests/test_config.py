@@ -33,6 +33,42 @@ class ConfigTest(unittest.TestCase):
         settings = PluginSettings.from_config({"history_max": 0}, ROOT)
         self.assertEqual(settings.history_max, 0)
 
+    def test_custom_api_domains_are_prioritized_before_builtin(self):
+        """自定义 domain 优先，内置静态域名只作为末尾兜底。"""
+        settings = PluginSettings.from_config(
+            {"domain": "a.example,b.example"}, ROOT
+        )
+
+        domains = list(settings.option.client.domain["api"])
+        self.assertEqual(domains[:2], ["a.example", "b.example"])
+        self.assertGreater(len(domains), 2)
+
+    def test_empty_domain_keeps_builtin_api_domains(self):
+        settings = PluginSettings.from_config({}, ROOT)
+
+        self.assertGreater(len(list(settings.option.client.domain["api"])), 1)
+
+    def test_custom_domain_disables_upstream_auto_update(self):
+        from astrbot_plugin_jmcomic.core import jmcompat
+
+        module_config = jmcompat.attr("JmModuleConfig")
+        original = getattr(
+            module_config, "FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN", None
+        )
+        try:
+            PluginSettings.from_config({"domain": "a.example"}, ROOT)
+            self.assertFalse(
+                module_config.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN
+            )
+
+            PluginSettings.from_config({}, ROOT)
+            self.assertTrue(
+                module_config.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN
+            )
+        finally:
+            if original is not None:
+                module_config.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN = original
+
     def test_storage_dir_overrides_download_and_zip_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             settings = PluginSettings.from_config({"storage_dir": tmp}, ROOT)

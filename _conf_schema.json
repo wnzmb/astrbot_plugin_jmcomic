@@ -36,7 +36,7 @@
     "type": "string",
     "default": "",
     "description": "镜像站域名",
-    "hint": "可填多个，英文逗号分隔，插件会自动切换可用域名。留空使用内置域名；例如 www.cdnhjk.net,comic18j-guta.site"
+    "hint": "可填多个，英文逗号分隔，插件会优先使用你填的域名，全部失败后回落内置域名；填写后关闭上游自动更新。留空则使用内置域名并允许上游自动更新。例如 www.cdngwc.club,www.cdngwc.net"
   },
   "use_proxy": {
     "type": "bool",

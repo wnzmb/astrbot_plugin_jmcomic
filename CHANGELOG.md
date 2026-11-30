@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.7.24 - 2026-11-30
+
+### 🐛 修复
+- **空图片节点自动切换域名**：云端命中返回 HTTP 200 但 `page_arr=[]` 的坏 API 节点时，整本/单章下载不再静默生成 0 图目录并报「找不到漫画目录」。检测到 0 图后按候选域名切换并重试；全部失败时明确提示更换 `domain`
+- **自定义域名优先级真正生效**：配置了 `domain` 时 API 优先使用用户列表，末尾追加内置静态域名作为兜底；同时设置 `JmModuleConfig.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN = False`，避免用户列表恰好等于内置列表时仍被上游自动更新覆盖
+- `JmClientManager` 新增 `failover_domain()`：按当前 client 实际域名顺序轮换，写回 `option.client.domain` 并清空缓存客户端
+
+### 🧪 测试
+- 新增自定义域名不混内置、自动更新开关、多域名轮换、单章/整本 0 图重试等用例；全量 115 项 unittest 通过（jmcomic 2.7.12，另用 2.7.11 源码复测）
+- `ruff check .`、`compileall` 通过
+
 ## v0.7.23 - 2026-11-12
 
 ### 🔧 适配 jmcomic 2.7.12
