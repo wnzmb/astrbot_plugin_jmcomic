@@ -1,5 +1,17 @@
 # 更新日志
 
+## v0.7.27 - 2026-12-05
+
+### 🔧 适配 jmcomic 2.7.13 / 2.7.14
+- 2.7.13：`/chapter` 返回空 `images` 时客户端自动切域名重试；插件 v0.7.25 的 failover / CacheRegistry 清理保留为 ≤2.7.12 兼容层，2.7.13+ 形成双层保护
+- 2.7.14：内置 API 域名更新（`cdnutc.club` / `cdnutc.cc` 替代 `cdnhjk.net` / `cdngwc.cc`），插件“自定义域名优先 + 内置静态兜底”自动跟随
+- `download_progress` 的 `log_dir` / `enable_log_file` 与 CLI 工作目录回落不影响插件（插件不使用该插件，且显式设置 `dir_rule.base_dir`）
+- `docs/jmcomic-CHANGELOG.md` 快照更新到 2.7.14（SHA256 与上游一致）；运行环境 backend 与 `data\site-packages` 均升级到 2.7.14
+
+### 🧪 验证
+- 契约 16 项、全量 119 项 unittest 通过（2.7.14 安装版 + 2.7.11 源码）；`ruff` / `compileall` 通过
+- 真实 API 2.7.14：`1484418` 详情与 `max_page=1` 下载正常
+
 ## v0.7.26 - 2026-11-30
 
 ### 🐛 修复
