@@ -44,7 +44,7 @@ class FavoritesService:
                     raise
                 if attempt == 0:
                     client = await asyncio.to_thread(self.client.refresh_client)
-                elif self.client.failover_domain():
+                elif await asyncio.to_thread(self.client.failover_domain):
                     client = await asyncio.to_thread(self.client.refresh_client)
                 else:
                     raise
@@ -141,7 +141,7 @@ class FavoritesService:
                     raise
                 if attempt == 0:
                     client = await asyncio.to_thread(self.client.refresh_client)
-                elif self.client.failover_domain():
+                elif await asyncio.to_thread(self.client.failover_domain):
                     client = await asyncio.to_thread(self.client.refresh_client)
                 else:
                     raise

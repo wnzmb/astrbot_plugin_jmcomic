@@ -1,6 +1,8 @@
 """jmcomic 客户端管理：登录态缓存与异常翻译。"""
 
 import asyncio
+import concurrent.futures
+import re
 import threading
 import time
 from urllib.parse import urlsplit
@@ -17,8 +19,10 @@ class JmClientManager:
     # 默认缓存 10 分钟就重新 login，可由 login_ttl_minutes 调整；
     # 仍在有效期内的命令不会重复登录。
     DEFAULT_LOGIN_TTL_MINUTES = 10
+    # 域名刷新冷却：失败风暴里不反复请求上游域名服务器
+    DOMAIN_REFRESH_COOLDOWN_SECONDS = 1800
 
-    def __init__(self, settings):
+    def __init__(self, settings, is_busy=None):
         self.settings = settings
         self.login_ttl_seconds = max(
             1,
@@ -41,6 +45,13 @@ class JmClientManager:
         # 空 page_arr 节点轮换：首次失败时记录实际域名列表，之后按顺序切换
         self._domain_candidates: list[str] = []
         self._domain_cursor = -1
+        # 域名刷新：单飞锁 + 冷却 + 最近一次结果（供 /jmdomain、/jmtest 展示）
+        self._domain_refresh_lock = threading.Lock()
+        self._domain_refresh_at = 0.0
+        self._domain_refresh_state = None
+        self._pending_domains = None
+        # 下载进行中时定时/手动刷新只挂起，等下载结束后再应用
+        self._is_busy = is_busy or (lambda: False)
 
     def _sync_generation(self):
         """jmcomic 模块被重载后，重建 option 与客户端。
@@ -138,6 +149,7 @@ class JmClientManager:
         # 优先返回仍在有效期内的已登录客户端
         with self._client_lock:
             self._sync_generation()
+            self._apply_pending_domain_refresh()
             if (
                 self._cached_client is not None
                 and time.monotonic() - self._cached_at < self.login_ttl_seconds
@@ -172,7 +184,7 @@ class JmClientManager:
                     raise
                 if attempt == 0:
                     client = await asyncio.to_thread(self.refresh_client)
-                elif self.failover_domain():
+                elif await asyncio.to_thread(self.failover_domain):
                     client = await asyncio.to_thread(self.refresh_client)
                 else:
                     raise
@@ -220,6 +232,208 @@ class JmClientManager:
         self._domain_candidates = list(dict.fromkeys(candidates))
         self._domain_cursor = 0 if self._domain_candidates else -1
 
+    def _record_domain_refresh(
+        self, trigger, ok=None, added=0, failed=0, skipped=""
+    ):
+        self._domain_refresh_state = {
+            "at": time.time(),
+            "trigger": str(trigger or ""),
+            "ok": ok,
+            "added": int(added),
+            "failed": int(failed),
+            "skipped": str(skipped or ""),
+            "pending": self._pending_domains is not None,
+        }
+
+    def domain_refresh_status(self):
+        """返回域名刷新状态的一行文本，供 /jmdomain、/jmtest 展示。"""
+        state = self._domain_refresh_state
+        if not state:
+            return "🔄 域名刷新：尚未执行（候选域名耗尽时自动触发）"
+        if state.get("skipped"):
+            return f"🔄 域名刷新：跳过（{state['skipped']}）"
+        when = time.strftime("%m-%d %H:%M", time.localtime(state.get("at") or 0))
+        trigger = {
+            "failover": "候选耗尽",
+            "manual": "手动",
+            "timer": "定时",
+        }.get(state.get("trigger"), state.get("trigger") or "未知")
+        result = "成功" if state.get("ok") else "失败"
+        line = (
+            f"🔄 域名刷新：{when}（{trigger}）{result}，"
+            f"可用 {state.get('added', 0)} 个，探活失败 {state.get('failed', 0)} 个"
+        )
+        if self._pending_domains is not None:
+            line += "，下载结束后应用"
+        return line
+
+    @staticmethod
+    def _normalize_host(value):
+        """把上游域名条目规范成纯 host；过滤发布页里的 App 下载链接。"""
+        text = str(value or "").strip().lower()
+        if not text or not re.fullmatch(r"[a-z0-9.-]+", text):
+            return ""
+        return text if "." in text else ""
+
+    def _probe_domain(self, domain):
+        """探活单个域名：API 探 /setting，HTML 探首页。"""
+        import requests
+
+        path = "/setting" if self._domain_key() == "api" else "/"
+        url = f"https://{domain}{path}"
+        session = requests.Session()
+        session.trust_env = False
+        try:
+            kwargs = {"timeout": 5, "allow_redirects": True}
+            if getattr(self.settings, "use_proxy", False) and getattr(
+                self.settings, "proxy_url", ""
+            ):
+                proxy = self.settings.proxy_url
+                kwargs["proxies"] = {"http": proxy, "https": proxy}
+            resp = session.get(url, **kwargs)
+            return 200 <= resp.status_code < 400
+        except Exception:
+            return False
+        finally:
+            session.close()
+
+    def _fetch_upstream_domains(self):
+        """从上游获取域名列表：API 走域名服务器，HTML 走发布页。"""
+        module_config = jmcompat.attr("JmModuleConfig")
+        if module_config is None:
+            return []
+        if self._domain_key() == "html":
+            get_all = getattr(module_config, "get_html_domain_all", None)
+            if not callable(get_all):
+                return []
+            postman = None
+            new_postman = getattr(module_config, "new_postman", None)
+            if callable(new_postman):
+                proxies = {}
+                if getattr(self.settings, "use_proxy", False) and getattr(
+                    self.settings, "proxy_url", ""
+                ):
+                    proxy = self.settings.proxy_url
+                    proxies = {"http": proxy, "https": proxy}
+                try:
+                    postman = new_postman(session=True, proxies=proxies)
+                except Exception:
+                    postman = None
+            try:
+                return list(get_all(postman=postman) or [])
+            finally:
+                close = getattr(postman, "close", None)
+                if callable(close):
+                    close()
+        # API：复用上游域名服务器，不依赖登录态（用临时客户端发起请求）
+        if hasattr(module_config, "DOMAIN_API_UPDATED_LIST"):
+            # 置空强制上游重新请求域名服务器，避免命中进程内旧缓存；
+            # 放在建客户端之前，after_init 的一次拉取即可复用。
+            module_config.DOMAIN_API_UPDATED_LIST = None
+        try:
+            client = self.settings.option.new_jm_client()
+        except Exception as e:
+            logger.warning(f"创建临时客户端刷新域名失败: {e}")
+            return []
+        fetch = getattr(client, "fetch_latest_api_domain_for_module", None)
+        if not callable(fetch):
+            return []
+        return list(fetch() or [])
+
+    def _fetched_domains_alive(self):
+        """获取并探活上游域名，返回 (可用域名, 探活失败数)。"""
+        candidates = []
+        for item in self._fetch_upstream_domains():
+            host = self._normalize_host(item)
+            if host and host not in candidates:
+                candidates.append(host)
+        if not candidates:
+            return [], 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            alive = list(pool.map(self._probe_domain, candidates))
+        ok = [d for d, hit in zip(candidates, alive) if hit]
+        return ok, len(candidates) - len(ok)
+
+    def _apply_domains(self, domains):
+        """把域名列表写回 option，并丢弃缓存客户端（下次重新登录）。"""
+        with self._client_lock:
+            option = self.settings.option
+            option.client.domain = {self._domain_key(): list(domains)}
+            self._domain_candidates = list(dict.fromkeys(domains))
+            self._domain_cursor = -1
+            self._cached_client = None
+            self._cached_at = 0.0
+            self._clear_option_cache(option)
+        logger.info(f"域名列表已更新: {list(domains)}")
+
+    def _apply_pending_domain_refresh(self):
+        """下载结束后应用挂起的域名刷新。"""
+        if self._pending_domains is None or self._is_busy():
+            return
+        domains = list(self._pending_domains)
+        self._pending_domains = None
+        if self._domain_refresh_state is not None:
+            self._domain_refresh_state["pending"] = False
+        self._apply_domains(domains)
+
+    def refresh_domains_from_upstream(
+        self, trigger="failover", force=False, defer_if_busy=True
+    ):
+        """从上游刷新域名列表；False 表示未更新。
+
+        - 用户显式配置 domain 时直接跳过（配置即意图）；
+        - 单飞 + 30 分钟冷却，避免失败风暴反复请求；
+        - 新域名先探活，至少 1 条可达才替换；旧列表追加在后，绝不收窄；
+        - 不调用在线客户端的 ``set_domain_list()``，只改 option 并丢弃缓存客户端，
+          由 ``_login`` 重新固定登录域名（保护 BUG-035 修复）。
+        """
+        if getattr(self.settings, "custom_domains", None):
+            self._record_domain_refresh(trigger, skipped="已配置自定义域名")
+            logger.info("跳过域名刷新：已显式配置 domain")
+            return False
+        now = time.monotonic()
+        if (
+            not force
+            and now - self._domain_refresh_at
+            < self.DOMAIN_REFRESH_COOLDOWN_SECONDS
+        ):
+            return False
+        if not self._domain_refresh_lock.acquire(blocking=False):
+            logger.debug("域名刷新已在进行中，跳过本次")
+            return False
+        try:
+            self._domain_refresh_at = time.monotonic()
+            fetched, failed = self._fetched_domains_alive()
+            old = self._current_domains()
+            added = [d for d in fetched if d not in old]
+            if not fetched:
+                self._record_domain_refresh(trigger, ok=False, failed=failed)
+                logger.warning(
+                    f"域名刷新失败：上游未返回可用域名（探活失败 {failed} 个）"
+                )
+                return False
+            merged = list(dict.fromkeys(added + old))
+            self._record_domain_refresh(
+                trigger, ok=True, added=len(added), failed=failed
+            )
+            if defer_if_busy and self._is_busy():
+                self._pending_domains = merged
+                self._domain_refresh_state["pending"] = True
+                logger.info("域名刷新成功，下载进行中，稍后应用")
+                return True
+            if not added:
+                # 列表没有新成员：不打断当前客户端，只记录结果
+                logger.info("域名刷新完成，未发现新域名")
+                return False
+            self._apply_domains(merged)
+            return True
+        except Exception as e:
+            self._record_domain_refresh(trigger, ok=False)
+            logger.warning(f"域名刷新失败: {e}")
+            return False
+        finally:
+            self._domain_refresh_lock.release()
+
     def _clear_option_cache(self, option):
         """清理上游以 option 为 key 的 album/photo 缓存。"""
         registry = jmcompat.attr(
@@ -240,7 +454,10 @@ class JmClientManager:
             self._sync_generation()
             self._ensure_domain_candidates()
             if len(self._domain_candidates) < 2:
-                return False
+                # 只剩一个候选时也尝试从上游补一批（配置了自定义域名则内部跳过）
+                return self.refresh_domains_from_upstream(
+                    trigger="failover", defer_if_busy=False
+                )
             next_cursor = self._domain_cursor + 1
             option = self.settings.option
             if next_cursor >= len(self._domain_candidates):
@@ -252,7 +469,10 @@ class JmClientManager:
                 self._cached_client = None
                 self._cached_at = 0.0
                 self._clear_option_cache(option)
-                return False
+                # 再从上游刷新一次：站群换域后不必重启进程
+                return self.refresh_domains_from_upstream(
+                    trigger="failover", defer_if_busy=False
+                )
 
             self._domain_cursor = next_cursor
             # 保留剩余候选，避免把 option 永久收窄成单域名

@@ -31,6 +31,11 @@ class DomainFailoverTest(unittest.TestCase):
         manager._domain_candidates = list(domains)
         manager._domain_cursor = 0
         manager._jm_generation = jmcompat.generation()
+        manager._domain_refresh_lock = threading.Lock()
+        manager._domain_refresh_at = 0.0
+        manager._domain_refresh_state = None
+        manager._pending_domains = None
+        manager._is_busy = lambda: False
         return manager, settings
 
     def test_failover_walks_candidates_and_invalidates_client(self):

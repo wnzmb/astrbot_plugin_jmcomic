@@ -171,13 +171,38 @@ class SystemHandler:
         else:
             lines.append("\n🔐 登录态：未配置账号密码（跳过）")
 
+        lines.append("\n" + self.client.domain_refresh_status())
         lines.append("\n💡 域名或代理失败时，可在配置页调整后重试。")
         yield self.messaging.plain(event, "\n".join(lines))
 
     async def domain(self, event: AstrMessageEvent):
-        """查看 API 与 HTML 两套可用域名"""
+        """查看 API 与 HTML 两套可用域名；`/jmdomain refresh` 手动刷新。"""
         if not self.access.check_permission(event):
             yield self.messaging.plain(event, self.access.permission_denied_text(event))
+            return
+        args = [str(a) for a in event.message_str.split()[1:]]
+        if args and args[0].lower() in ("refresh", "刷新"):
+            if not self._allowed(event):
+                yield self.messaging.plain(event, "⚠️ 只有管理员或号主可以刷新域名")
+                return
+            yield self.messaging.plain(event, "🔄 正在从上游刷新域名...")
+            try:
+                updated = await asyncio.to_thread(
+                    self.client.refresh_domains_from_upstream, "manual", True
+                )
+            except Exception as e:
+                yield self.messaging.plain(
+                    event, self.client.handle_exception(e, "刷新域名")
+                )
+                return
+            head = (
+                "✅ 域名列表已更新"
+                if updated
+                else "ℹ️ 未更新（已配置自定义域名 / 冷却中 / 上游无可用域名）"
+            )
+            yield self.messaging.plain(
+                event, head + "\n" + self.client.domain_refresh_status()
+            )
             return
         yield self.messaging.plain(event, "🌐 正在获取可用域名...")
         try:
@@ -234,6 +259,7 @@ class SystemHandler:
 
             if custom_domains:
                 reply += f"\n⚙️ 你配置的自定义域名：{', '.join(custom_domains)}\n"
+            reply += f"\n{self.client.domain_refresh_status()}\n"
             reply += (
                 "\n💡 API 客户端会自动选择最快域名并更新；"
                 "HTML 客户端可在配置中填写可用域名\n"

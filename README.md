@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.30-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.31-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -210,7 +210,8 @@
 | `/jmwhoami` | `/jmwhoami` | 查看自己的发送者 ID，用于配置 `owner_ids`（所有人可用） |
 | `/jmrank` | `/jmrank day/week/month [页码]` | 日榜 / 周榜 / 月榜 |
 | `/jmhis` | `/jmhis [页码]` / `/jmhis clear` / `/jmhis -all [页码]` | 查看/清空下载历史（每页 `per_page` 条，默认 10）；管理员用 `-all [页码]` 查看全部成员，每用户每页 10 条 |
-| `/jmdomain` | `/jmdomain` | 同时查看 API 与 HTML 可用域名 |
+| `/jmdomain` | `/jmdomain` | 同时查看 API 与 HTML 可用域名，并显示上次域名刷新状态 |
+| `/jmdomain refresh` | `/jmdomain refresh` | 管理员/号主手动从上游刷新域名（探活后合并，旧域名保留） |
 | `/jmupdate` | `/jmupdate` | 查看插件更新日志 |
 | `/jmrand` | `/jmrand [关键词]` | 随机抽一个漫画（可指定关键词） |
 | `/jm help` | `/jm help` | 查看帮助 |

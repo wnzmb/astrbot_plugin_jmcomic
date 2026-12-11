@@ -27,7 +27,7 @@ def build_help_text(settings, quota):
     max_batch_hint = f"（每批最多 {max_batch} 个目标）" if max_batch > 0 else ""
 
     return (
-        "📖 漫画站插件 帮助 v0.7.30\n"
+        "📖 漫画站插件 帮助 v0.7.31\n"
         "━━━━━━━━━━━━━━━\n"
         "🔍 搜索：\n"
         "  /jms 关键词 [页码] [排序]   全站搜索\n"
@@ -83,6 +83,7 @@ def build_help_text(settings, quota):
         "  /jmhis [页码]               下载历史（每页{per_page}条）\n"
         "    用法：/jmhis clear 清空历史 | /jmhis -all [页码] 查看全部成员(管理员，每用户每页10条)\n"
         "  /jmdomain                   查看可用域名\n"
+        "  /jmdomain refresh           从上游刷新域名列表\n"
         "  /jmtest                     连通性诊断（域名/代理/登录）\n"
         "  /jmdisk                     查看缓存磁盘占用\n"
         "  /jmclean [天数|all]         清理图片缓存（保留 metadata.json，{confirm_timeout}秒确认）\n"

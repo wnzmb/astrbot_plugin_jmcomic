@@ -125,6 +125,28 @@ class UpstreamContractTest(unittest.TestCase):
             self.skipTest("jmcomic < 2.7.11 没有 async_html")
         self.assertIn("async_html", registry)
 
+    # ---------- 域名刷新（v0.7.31 依赖） ----------
+    def test_domain_refresh_symbols(self):
+        module_config = jmcomic.JmModuleConfig
+        self.assertTrue(
+            callable(getattr(module_config, "new_postman", None)),
+            "HTML 域名刷新依赖 JmModuleConfig.new_postman",
+        )
+        self.assertTrue(
+            callable(getattr(module_config, "get_html_domain_all", None)),
+            "HTML 域名刷新依赖 JmModuleConfig.get_html_domain_all",
+        )
+        self.assertTrue(
+            callable(
+                getattr(
+                    jmcomic.JmApiClient,
+                    "fetch_latest_api_domain_for_module",
+                    None,
+                )
+            ),
+            "API 域名刷新依赖 JmApiClient.fetch_latest_api_domain_for_module",
+        )
+
     # ---------- 其它已用接口 ----------
     def test_favorite_and_comment_apis(self):
         for name in (
