@@ -158,7 +158,9 @@ class AccountHandler:
             # 获取收藏数（通过收藏夹第一页）
             fav_count = "未知"
             try:
-                fav_page = await asyncio.to_thread(client.favorite_folder, 1)
+                fav_page = await self.client.call_with_auth_retry(
+                    "favorite_folder", 1, username=username
+                )
                 fav_total = getattr(fav_page, 'total', None)
                 if fav_total is not None:
                     fav_count = str(fav_total)

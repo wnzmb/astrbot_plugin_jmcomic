@@ -1,5 +1,18 @@
 # 更新日志
 
+## v0.7.29 - 2026-12-11
+
+### 🐛 修复
+- **BUG-035 收藏夹鉴权**：多域名客户端登录后，收藏夹请求可能命中不认当前 cookies 的节点并抛 `AuthExpiredException`。`JmClientManager._login()` 现在从登录响应 URL 提取实际登录域名，把缓存客户端固定到该域名；下载仍使用完整的 `option.client.domain`
+- `FavoritesService` 遇到鉴权失败时先刷新登录态，仍失败再切换域名重试；`/jmme` 收藏计数改走 `call_with_auth_retry()`
+- `favorite_folder` / `favorite_folder_gen` 调用补齐 `username`，兼容 HTML 客户端（API 客户端忽略该参数）
+- 复核结论：BUG-035 的“缺少 username”根因不准确，实际是登录会话与多域名的匹配问题；详见缺陷记录 §31.7
+
+### 🧪 测试
+- 新增登录域名固定测试；全量 121 项 unittest 通过（2.7.15 + 2.7.11）
+- 真实配置：固定到登录域名 `www.cdngwc.net` 后连续 3 次收藏夹读取成功（total=5）
+- `ruff` / `compileall` 通过
+
 ## v0.7.28 - 2026-12-11
 
 ### 🔧 适配 jmcomic 2.7.15

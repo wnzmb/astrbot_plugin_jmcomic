@@ -27,20 +27,45 @@ class FavoritesService:
             pass
 
     async def _call(self, client, method_name, *args, **kwargs):
-        """调用客户端方法；遇到 401 时刷新登录态并重试一次。"""
+        """调用客户端方法；遇到 401/登录失败时刷新登录态或切换域名后重试。
+
+        2.7.15 起收藏夹读取对登录态很敏感：多域名客户端可能命中不认当前
+        cookies 的节点，表现为 AuthExpiredException。先刷新登录态，仍失败
+        再切换域名，避免一次坏节点就返回「請先登入會員」。
+        """
+        last_exc = None
+        for attempt in range(3):
+            try:
+                method = getattr(client, method_name)
+                return await asyncio.to_thread(method, *args, **kwargs)
+            except Exception as e:
+                last_exc = e
+                if not self.client.is_auth_error(e):
+                    raise
+                if attempt == 0:
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                elif self.client.failover_domain():
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                else:
+                    raise
+        raise last_exc
+
+    def _username(self):
+        """2.7.15 起收藏夹读取需要携带用户名，否则站点按匿名拒绝。"""
         try:
-            method = getattr(client, method_name)
-            return await asyncio.to_thread(method, *args, **kwargs)
-        except Exception as e:
-            if not self.client.is_auth_error(e):
-                raise
-            fresh = self.client.refresh_client()
-            method = getattr(fresh, method_name)
-            return await asyncio.to_thread(method, *args, **kwargs)
+            return self.client.configured_username() or ""
+        except Exception:
+            return ""
 
     async def fetch_folder(self, client, page=1, folder_id='0'):
         """读取一页收藏夹，供 /jmfav 列表使用。"""
-        return await self._call(client, 'favorite_folder', page, folder_id=folder_id)
+        return await self._call(
+            client,
+            'favorite_folder',
+            page,
+            folder_id=folder_id,
+            username=self._username(),
+        )
 
     async def add_favorite(self, client, album_id, folder_id='0'):
         return await self._call(client, 'add_favorite_album', album_id, folder_id=folder_id)
@@ -56,7 +81,13 @@ class FavoritesService:
 
     async def render_favorites(self, client, folder_id='0', title='⭐ 当前收藏', limit=10):
         """渲染收藏夹内容，操作后自动调用"""
-        page = await self._call(client, 'favorite_folder', 1, folder_id=folder_id)
+        page = await self._call(
+            client,
+            'favorite_folder',
+            1,
+            folder_id=folder_id,
+            username=self._username(),
+        )
         total = getattr(page, 'total', None)
         items = list(page.iter_id_title_tag())
         if not items:
@@ -76,11 +107,13 @@ class FavoritesService:
         return reply
 
     @staticmethod
-    def collect_rows(client, folder_id):
+    def collect_rows(client, folder_id, username=''):
         """同步收集收藏夹全部条目，供 asyncio.to_thread 调用。"""
         rows = []
         seen = set()
-        for page in client.favorite_folder_gen(folder_id=folder_id):
+        for page in client.favorite_folder_gen(
+            folder_id=folder_id, username=username
+        ):
             for aid, extra in page.content:
                 aid = str(aid)
                 if aid in seen:
@@ -94,14 +127,25 @@ class FavoritesService:
         return rows
 
     async def collect_rows_async(self, client, folder_id):
-        """异步收集收藏夹；401 时刷新登录态重试一次。"""
-        try:
-            return await asyncio.to_thread(self.collect_rows, client, folder_id)
-        except Exception as e:
-            if not self.client.is_auth_error(e):
-                raise
-            fresh = self.client.refresh_client()
-            return await asyncio.to_thread(self.collect_rows, fresh, folder_id)
+        """异步收集收藏夹；401/登录失败时刷新登录态或切换域名后重试。"""
+        username = self._username()
+        last_exc = None
+        for attempt in range(3):
+            try:
+                return await asyncio.to_thread(
+                    self.collect_rows, client, folder_id, username
+                )
+            except Exception as e:
+                last_exc = e
+                if not self.client.is_auth_error(e):
+                    raise
+                if attempt == 0:
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                elif self.client.failover_domain():
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                else:
+                    raise
+        raise last_exc
 
     @staticmethod
     def write_csv(path, rows):
@@ -124,7 +168,12 @@ class FavoritesService:
             if folder_id != "0":
                 folder_name = f"收藏夹{folder_id}"
                 try:
-                    page = await self._call(client, 'favorite_folder', 1)
+                    page = await self._call(
+                        client,
+                        'favorite_folder',
+                        1,
+                        username=self._username(),
+                    )
                     for fid, fname in page.iter_folder_id_name():
                         if str(fid) == str(folder_id):
                             folder_name = fname or folder_name

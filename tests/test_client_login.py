@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
@@ -13,9 +14,13 @@ from astrbot_plugin_jmcomic.core.client import JmClientManager  # noqa: E402
 class FakeClient:
     def __init__(self):
         self.login_calls = []
+        self.domains = []
 
     def login(self, username, password):
         self.login_calls.append((username, password))
+
+    def set_domain_list(self, domains):
+        self.domains = list(domains)
 
 
 class FakeAuth(dict):
@@ -25,9 +30,10 @@ class FakeAuth(dict):
 class AuthOption:
     """模拟 2.7.11+：有 auth 与 login_with_option_auth。"""
 
-    def __init__(self, fail=None):
+    def __init__(self, fail=None, login_url=None):
         self.auth = FakeAuth()
         self.fail = fail
+        self.login_url = login_url
         self.auth_calls = []
         self.created = []
 
@@ -37,6 +43,7 @@ class AuthOption:
             raise self.fail
         self.auth["cookies"] = {"AVS": "x"}
         self.auth["user_id"] = "100"
+        return SimpleNamespace(url=self.login_url) if self.login_url else None
 
     def new_jm_client(self):
         client = FakeClient()
@@ -82,6 +89,13 @@ class ClientLoginTest(unittest.TestCase):
         self.assertIs(manager._cached_client, client)
         self.assertEqual(len(option.created), 2)
 
+    def test_login_pins_client_to_login_domain(self):
+        option = AuthOption(login_url="https://www.cdnutc.cc/login")
+        manager = JmClientManager(FakeSettings(option))
+
+        client = manager.get_client()
+
+        self.assertEqual(client.domains, ["www.cdnutc.cc"])
     def test_auth_helper_failure_raises_friendly_error(self):
         option = AuthOption(fail=RuntimeError("bad password"))
         manager = JmClientManager(FakeSettings(option))

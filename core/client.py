@@ -3,6 +3,7 @@
 import asyncio
 import threading
 import time
+from urllib.parse import urlsplit
 
 from astrbot.api import logger
 
@@ -70,6 +71,9 @@ class JmClientManager:
         而下载器会用 option 新建客户端。因此有 ``login_with_option_auth`` 时
         优先走它（cookies/user_id 会写回 auth），再从 option 重建客户端，
         避免长时间运行后新客户端仍带初始化阶段的旧 cookies。
+
+        登录成功后把缓存客户端固定到实际登录域名：2.7.15 起收藏夹等接口
+        在多域名客户端上可能命中不认当前会话的节点，返回「請先登入會員」。
         """
         username = self.settings.username
         password = self.settings.password
@@ -85,19 +89,41 @@ class JmClientManager:
                 store = auth.src_dict if hasattr(auth, "src_dict") else auth
                 store["username"] = username
                 store["password"] = password
-                refresh_auth(force=True)
+                login_resp = refresh_auth(force=True)
                 client = option.new_jm_client()
+                self._pin_client_to_login_domain(client, login_resp)
                 logger.info("JMComic 客户端登录成功（登录态已写回 option.auth）")
             except Exception as e:
                 raise Exception(f"登录失败，请检查账号密码或镜像域名配置：{e}")
         else:
             try:
-                client.login(username, password)
+                login_resp = client.login(username, password)
+                self._pin_client_to_login_domain(client, login_resp)
                 logger.info("JMComic 客户端登录成功")
             except Exception as e:
                 raise Exception(f"登录失败，请检查账号密码或镜像域名配置：{e}")
         self._cached_at = time.monotonic()
         return client
+
+    @staticmethod
+    def _login_domain(login_resp):
+        """从登录响应 URL 提取实际登录域名。"""
+        url = getattr(login_resp, "url", "") or ""
+        try:
+            return urlsplit(str(url)).hostname or ""
+        except Exception:
+            return ""
+
+    @classmethod
+    def _pin_client_to_login_domain(cls, client, login_resp):
+        """把已登录客户端固定到登录域名，避免多域名会话串台。"""
+        domain = cls._login_domain(login_resp)
+        if not domain or not hasattr(client, "set_domain_list"):
+            return
+        try:
+            client.set_domain_list([domain])
+        except Exception as e:
+            logger.debug(f"固定登录域名失败（继续使用原域名列表）: {e}")
 
     def get_client(self):
         """创建客户端；若配置了账号密码则登录，登录态过期后自动重登。
@@ -127,6 +153,31 @@ class JmClientManager:
         """异步版 ``get_client()``：把可能包含登录网络请求的调用挪出事件循环。"""
         return await asyncio.to_thread(self.get_client)
 
+    async def call_with_auth_retry(self, method_name, *args, **kwargs):
+        """调用客户端方法；登录失败时刷新登录态/切换域名后重试。
+
+        用于收藏夹等对登录态敏感的只读接口。2.7.15 起多域名客户端可能命中
+        不认当前 cookies 的节点并抛 AuthExpiredException；单纯重登不一定够，
+        因此第二次失败后再做一次域名轮换。
+        """
+        client = await self.get_client_async()
+        last_exc = None
+        for attempt in range(3):
+            try:
+                method = getattr(client, method_name)
+                return await asyncio.to_thread(method, *args, **kwargs)
+            except Exception as e:
+                last_exc = e
+                if not self.is_auth_error(e):
+                    raise
+                if attempt == 0:
+                    client = await asyncio.to_thread(self.refresh_client)
+                elif self.failover_domain():
+                    client = await asyncio.to_thread(self.refresh_client)
+                else:
+                    raise
+        raise last_exc
+
     def _domain_key(self):
         """当前客户端类型对应的 domain 配置键。"""
         client_type = str(getattr(self.settings, "client_type", "api") or "api")
@@ -149,17 +200,23 @@ class JmClientManager:
             return []
 
     def _ensure_domain_candidates(self):
-        """首次轮换时记录当前 client 实际使用的域名顺序。"""
+        """首次轮换时记录候选域名顺序。
+
+        优先使用 option.client.domain（用户自定义 + 内置静态列表），再合并
+        当前 client 实际域名。登录后缓存 client 会被固定到登录域名，不能只
+        看 client.get_domain_list()，否则会丢失下载/故障切换的完整候选。
+        """
         if self._domain_candidates:
             return
-        candidates = []
+        candidates = list(self._current_domains())
         try:
             client = self.get_client()
-            candidates = [str(d) for d in client.get_domain_list() if d]
+            for domain in client.get_domain_list():
+                domain = str(domain or "")
+                if domain and domain not in candidates:
+                    candidates.append(domain)
         except Exception as e:
             logger.warning(f"获取当前域名列表失败，改用配置域名: {e}")
-        if not candidates:
-            candidates = self._current_domains()
         self._domain_candidates = list(dict.fromkeys(candidates))
         self._domain_cursor = 0 if self._domain_candidates else -1
 
