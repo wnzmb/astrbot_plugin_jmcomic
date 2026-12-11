@@ -345,7 +345,7 @@ class FavoritesHandler:
             folder_lines.append(f"  📁 [ID:{fid}] {fname_cn}")
         reply = "⭐ 我的收藏夹文件夹：\n\n" + "\n".join(folder_lines)
         reply += (
-            "\n\n💡 /jmfav <文件夹id> 查看内容"
+            "\n\n💡 /jmfav <文件夹id> 查看内容，/jmfav 0 查看全部收藏"
             "\n   /jmfav mk <名称> 新建，/jmfav rename <id> <新名称> 重命名"
             "\n   /jmfav rm <id> 删除空收藏夹，/jmfav mv <漫画id> <文件夹id> 移动"
         )

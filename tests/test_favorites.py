@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 
 from astrbot_plugin_jmcomic.services.favorites import FavoritesService  # noqa: E402
+from astrbot_plugin_jmcomic.handlers.favorites import FavoritesHandler  # noqa: E402
 
 
 class FakeClient:
@@ -90,6 +91,50 @@ class FavoriteFolderWriteTest(unittest.TestCase):
         asyncio.run(service.move_album_to_folder(client, "345", "12"))
 
         self.assertEqual(manager.refreshes, 1)
+
+
+class _FolderPage:
+    def __init__(self, folders):
+        self.folders = folders
+
+    def iter_folder_id_name(self):
+        return iter(self.folders)
+
+
+class _FakeFavorites:
+    async def fetch_folder(self, client, page=1):
+        return _FolderPage(
+            [("0", "請選擇資料夾"), ("4851501", "测试夹")]
+        )
+
+    async def render_favorites(self, *args, **kwargs):
+        return "fallback"
+
+
+class _FakeText:
+    def safe_text(self, value, _convert=False):
+        return value
+
+
+class FavoriteFolderListTest(unittest.TestCase):
+    def test_hint_exposes_all_folder_entry(self):
+        handler = FavoritesHandler(
+            SimpleNamespace(convert_title=False),
+            None,
+            None,
+            None,
+            _FakeFavorites(),
+            _FakeText(),
+            None,
+            None,
+        )
+
+        text = asyncio.run(handler._render_folders(object()))
+
+        self.assertIn("[ID:4851501]", text)
+        # fid=0 是「全部/請選擇資料夾」，不作为真实文件夹展示
+        self.assertNotIn("[ID:0]", text)
+        self.assertIn("/jmfav 0 查看全部收藏", text)
 
 
 if __name__ == "__main__":

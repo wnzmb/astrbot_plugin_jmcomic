@@ -554,5 +554,119 @@ class DownloadCompleteTest(unittest.TestCase):
             self.assertTrue(any("切换域名重试" in message for message in messages))
 
 
+    def test_album_response_unexpected_switches_domain_and_retries(self):
+        """整本下载遇到坏节点响应异常时切换域名重试（§34.1）。"""
+        from astrbot_plugin_jmcomic.core import jmcompat as real_compat
+        from astrbot_plugin_jmcomic.core.downloader import ProgressDownloader
+
+        class ResponseUnexpected(Exception):
+            pass
+
+        class FakeCache:
+            def __init__(self, root):
+                self.root = root
+                self.folder = None
+
+            def find_album_dir(self, album_id):
+                if self.folder is not None and any(self.folder.glob("*.jpg")):
+                    return self.folder
+                return None
+
+            def album_dir_has_images(self, folder):
+                return folder is not None and any(Path(folder).glob("*.jpg"))
+
+            def album_cache_complete(self, folder, chapters):
+                return self.album_dir_has_images(folder)
+
+        class FakeJm:
+            def __init__(self, cache):
+                self.cache = cache
+                self.calls = 0
+
+            def DownloadControl(self):
+                class _Control:
+                    def cancel(self, reason=""):
+                        return True
+
+                return _Control()
+
+            async def download_album_async(self, album_id, option, **kwargs):
+                self.calls += 1
+                if self.calls == 1:
+                    raise ResponseUnexpected("HTTP 404")
+                folder = Path(self.cache.root) / "JM1"
+                folder.mkdir(exist_ok=True)
+                (folder / "00001.jpg").write_bytes(b"x")
+                self.cache.folder = folder
+
+        class FakeClient:
+            def __init__(self):
+                self.failovers = 0
+
+            def current_option(self):
+                return None
+
+            def failover_domain(self):
+                if self.failovers == 0:
+                    self.failovers += 1
+                    return True
+                return False
+
+        class FakeMessaging:
+            @staticmethod
+            def plain(event, text):
+                return text
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = FakeCache(Path(tmp))
+            settings = SimpleNamespace(
+                download_retry_times=1,
+                download_retry_interval=0,
+            )
+            fake = FakeJm(cache)
+            fake_client = FakeClient()
+            service = DownloadService(
+                settings, fake_client, cache, FakeMessaging()
+            )
+            holder = {}
+
+            real_module = real_compat.module
+            real_exceptions = real_compat.exceptions
+
+            def fake_module(name="jmcomic"):
+                if name == "jmcomic":
+                    return fake
+                return real_module(name)
+
+            def fake_exceptions(*names):
+                if "ResponseUnexpectedException" in names:
+                    return (ResponseUnexpected,)
+                return real_exceptions(*names)
+
+            async def run():
+                messages = []
+                async for message in service.download_album_progress(
+                    None, "1", holder
+                ):
+                    messages.append(message)
+                return messages
+
+            with mock.patch(
+                "astrbot_plugin_jmcomic.services.download.jmcompat.module",
+                side_effect=fake_module,
+            ), mock.patch(
+                "astrbot_plugin_jmcomic.services.download.jmcompat.exceptions",
+                side_effect=fake_exceptions,
+            ), mock.patch.object(
+                ProgressDownloader, "current_impl", return_value=object
+            ):
+                messages = asyncio.run(run())
+
+            self.assertEqual(fake.calls, 2)
+            self.assertEqual(fake_client.failovers, 1)
+            self.assertEqual(holder["dir"], cache.folder)
+            self.assertTrue(any("响应异常" in message for message in messages))
+
+
 if __name__ == "__main__":
     unittest.main()
