@@ -18,6 +18,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.download_retry_times, 3)
         self.assertEqual(settings.download_retry_interval, 3.0)
         self.assertEqual(settings.login_ttl_minutes, 10)
+        self.assertFalse(settings.domain_auto_refresh)
+        self.assertEqual(settings.domain_refresh_interval, 21600)
         self.assertEqual(settings.max_batch_targets, 0)
         self.assertTrue(settings.send_cover)
         self.assertEqual(settings.confirm_timeout, 30)
@@ -148,6 +150,17 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.pdf_page_limit, 500)
         self.assertEqual(settings.zip_page_limit, 500)
 
+    def test_domain_refresh_config_is_parsed_and_clamped(self):
+        settings = PluginSettings.from_config(
+            {"domain_auto_refresh": True, "domain_refresh_interval": 60}, ROOT
+        )
+        self.assertTrue(settings.domain_auto_refresh)
+        self.assertEqual(settings.domain_refresh_interval, 1800)
+
+        settings = PluginSettings.from_config(
+            {"domain_refresh_interval": 999999}, ROOT
+        )
+        self.assertEqual(settings.domain_refresh_interval, 86400)
     def test_new_options_are_parsed_and_clamped(self):
         settings = PluginSettings.from_config(
             {

@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import time
 import unittest
@@ -41,6 +42,8 @@ def make_manager(domains, custom=None, busy=None):
         custom_domains=list(custom or []),
         use_proxy=False,
         proxy_url="",
+        domain_auto_refresh=False,
+        domain_refresh_interval=21600,
     )
     return JmClientManager(settings, is_busy=busy)
 
@@ -185,6 +188,65 @@ class DomainRefreshTest(unittest.TestCase):
             JmClientManager._normalize_host("jm365.xyz/ZNPJam"), ""
         )
         self.assertEqual(JmClientManager._normalize_host(""), "")
+
+    def test_status_reports_timer_setting(self):
+        manager = make_manager(["a.example"])
+        self.assertIn("定时刷新：关闭", manager.domain_refresh_status())
+
+        manager.settings.domain_auto_refresh = True
+        manager.settings.domain_refresh_interval = 7200
+        self.assertIn("每 2 小时", manager.domain_refresh_status())
+
+    def test_refresh_interval_has_minimum(self):
+        manager = make_manager(["a.example"])
+        manager.settings.domain_refresh_interval = 10
+
+        self.assertEqual(manager._domain_refresh_interval(), 1800)
+        self.assertEqual(manager._format_refresh_interval(), "30 分钟")
+
+    def test_timer_loop_refreshes_with_timer_trigger(self):
+        manager = make_manager(["a.example"])
+        manager.settings.domain_auto_refresh = True
+        manager._domain_refresh_interval = lambda: 0.01
+        calls = []
+        manager.refresh_domains_from_upstream = (
+            lambda *a, **k: calls.append((a, k)) or False
+        )
+
+        async def run():
+            task = asyncio.create_task(manager.domain_refresh_loop())
+            for _ in range(100):
+                await asyncio.sleep(0.01)
+                if calls:
+                    break
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+        asyncio.run(run())
+
+        self.assertTrue(calls)
+        self.assertEqual(calls[0][0][0], "timer")
+
+    def test_timer_loop_exits_when_switch_disabled(self):
+        manager = make_manager(["a.example"])
+        manager.settings.domain_auto_refresh = False
+        manager._domain_refresh_interval = lambda: 0.01
+        calls = []
+        manager.refresh_domains_from_upstream = (
+            lambda *a, **k: calls.append(1) or False
+        )
+
+        async def run():
+            task = asyncio.create_task(manager.domain_refresh_loop())
+            await asyncio.sleep(0.1)
+            self.assertTrue(task.done())
+
+        asyncio.run(run())
+
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

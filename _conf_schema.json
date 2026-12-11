@@ -63,7 +63,23 @@
     },
     "hint": "登录成功后客户端缓存多久，默认 10 分钟；过期后下一条需要登录的命令会自动重登。频繁 401 可适当缩短。"
   },
-  "request_timeout": {
+  "domain_auto_refresh": {
+    "type": "bool",
+    "default": false,
+    "description": "定时刷新域名",
+    "hint": "开启后按下方间隔从上游重新获取域名并探活；关闭时只在候选域名全部失败后自动刷新。两者都不会覆盖你显式填写的 domain。"
+  },
+  "domain_refresh_interval": {
+    "type": "int",
+    "default": 21600,
+    "description": "域名刷新间隔（秒）",
+    "slider": {
+      "min": 1800,
+      "max": 86400,
+      "step": 1800
+    },
+    "hint": "仅在开启「定时刷新域名」时生效，默认 21600 秒（6 小时），最小 1800 秒（30 分钟）。"
+  },  "request_timeout": {
     "type": "int",
     "default": 15,
     "description": "请求超时（秒）",

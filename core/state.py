@@ -23,3 +23,5 @@ class PluginState:
     # 订阅更新后台检查任务
     subscribe_task: Any = None
     subscription_lock: Any = None
+    # 定时域名刷新后台任务
+    domain_refresh_task: Any = None

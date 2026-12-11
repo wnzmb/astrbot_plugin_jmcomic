@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.31-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.32-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -50,6 +50,7 @@
    - 存储根目录 `storage_dir`：下载图片与 ZIP 的输出位置，留空使用插件默认目录；可填 `D:\JM` 这类绝对路径（旧缓存不会自动迁移，历史/订阅等状态文件仍在默认目录）
    - 下载重试 `download_retry_times` / `download_retry_interval`：默认最多尝试 3 次、每次间隔 3 秒；已下载图片会复用缓存
    - 登录态缓存 `login_ttl_minutes`：默认 10 分钟；过期后下一条需要登录的命令会自动重登
+   - 定时域名刷新 `domain_auto_refresh` / `domain_refresh_interval`：默认关闭、间隔 21600 秒（6 小时，最小 1800 秒）。开启后按间隔从上游刷新并探活；关闭时仅在候选域名全部失败后自动刷新。填写了 `domain` 时两者都跳过
    - 分页每页条数 `per_page`：搜索、`jmlist`、`jmhis` 统一使用，默认 10 条，可改 5-20
    - jms 纯数字查详情 `numeric_search_as_album`：默认开启，`/jms 123456` 直接显示漫画详情；关闭后按普通搜索词处理
    - 订阅检查间隔 `subscribe_interval`：默认 3600 秒（1 小时）；填 `0` 关闭后台检查，只保留 `/jmsub` 的订阅增删

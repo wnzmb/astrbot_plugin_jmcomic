@@ -39,7 +39,7 @@ from .services.selection import SelectionService
 from .services.subscriptions import SubscriptionService
 from .services.text import TextService
 
-@register("astrbot_plugin_jmcomic", "wnzmb", "漫画下载插件", "0.7.31")
+@register("astrbot_plugin_jmcomic", "wnzmb", "漫画下载插件", "0.7.32")
 class JmComicPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | dict[str, Any] | None = None):
         super().__init__(context)
@@ -138,7 +138,7 @@ class JmComicPlugin(Star):
         )
 
         logger.info(
-            f"JMComic 插件初始化完成 v0.7.31，客户端: {settings.client_type.upper()}，"
+            f"JMComic 插件初始化完成 v0.7.32，客户端: {settings.client_type.upper()}，"
             f"镜像站: {settings.custom_domains}，代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 
@@ -339,15 +339,29 @@ class JmComicPlugin(Star):
                 self.state.subscription_lock = asyncio.Lock()
             self.state.subscribe_task = asyncio.create_task(self.subscriptions.loop())
             logger.info(f"订阅更新检查已启动，间隔 {self.settings.subscribe_interval} 秒")
+        if (
+            self.settings.domain_auto_refresh
+            and self.settings.domain_refresh_interval > 0
+            and self.state.domain_refresh_task is None
+        ):
+            self.state.domain_refresh_task = asyncio.create_task(
+                self.client.domain_refresh_loop()
+            )
+            logger.info(
+                f"定时域名刷新已启动，间隔 {self.settings.domain_refresh_interval} 秒"
+            )
 
     async def terminate(self):
-        task = self.state.subscribe_task
+        tasks = [self.state.subscribe_task, self.state.domain_refresh_task]
         self.state.subscribe_task = None
-        if task is not None:
+        self.state.domain_refresh_task = None
+        for task in tasks:
+            if task is None:
+                continue
             task.cancel()
             try:
                 await task
             except asyncio.CancelledError:
                 pass
             except Exception as e:
-                logger.debug(f"停止订阅检查任务时出错: {e}")
+                logger.debug(f"停止后台任务时出错: {e}")

@@ -1,5 +1,21 @@
 # 更新日志
 
+## v0.7.32 - 2026-12-11
+
+### ✨ 新增
+- **定时域名刷新**：新增 `domain_auto_refresh`（默认关闭）与 `domain_refresh_interval`（默认 21600 秒，范围 1800–86400），开启后按间隔从上游刷新域名并探活；关闭时仅保留候选耗尽后的兜底刷新
+- `main.py` 按开关挂载/取消 `state.domain_refresh_task`，插件重载不会留下孤儿任务
+- `jmdomain` / `jmtest` 状态行增加「定时刷新：关闭 / 每 N 小时」
+
+### 🧪 测试
+- 新增定时循环（到点触发、开关关闭退出）、状态展示、间隔下限、配置解析夹取等 5 项测试
+- 全量 146 项 unittest 通过（2.7.15 + 2.7.11）；`ruff` / `compileall` 通过
+- 真实环境（HTML 空域名，临时 1 秒间隔）：10.1 秒后触发 `timer` 刷新，`option.client.domain.html` 变为 `comic18j-bubu.com`
+
+### 📝 说明
+- 配置了 `domain` 时定时与兜底刷新都会跳过；刷新失败保持旧列表
+- `/jmdomain refresh` 手动刷新自 v0.7.31 起可用，本次不变
+
 ## v0.7.31 - 2026-12-11
 
 ### ✨ 新增
@@ -15,7 +31,7 @@
 - 真实环境：API 空域名取到 4 条上游域名、2 条探活通过；HTML 空域名取到并启用 `comic18j-bubu.com`
 
 ### 📝 说明
-- 定时刷新开关（`domain_auto_refresh` + `domain_refresh_interval`）留待下一步；当前行为等价于「开关关闭 = 仅兜底刷新」
+- 定时刷新开关（`domain_auto_refresh` + `domain_refresh_interval`）已在 v0.7.32 实现；默认关闭，等价于「仅兜底刷新」
 
 ## v0.7.30 - 2026-12-11
 

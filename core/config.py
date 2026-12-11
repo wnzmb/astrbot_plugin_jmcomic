@@ -201,6 +201,8 @@ class PluginSettings:
     download_retry_times: int
     download_retry_interval: float
     login_ttl_minutes: int
+    domain_auto_refresh: bool
+    domain_refresh_interval: int
     per_page: int
     allow_group: bool
     enabled_groups: set[str]
@@ -290,6 +292,15 @@ class PluginSettings:
         login_ttl_minutes = min(
             120, max(1, int(config.get("login_ttl_minutes", 10) or 10))
         )
+        # 定时域名刷新：默认关闭，打开后才挂后台任务；最小间隔 30 分钟
+        domain_auto_refresh = bool(config.get("domain_auto_refresh", False))
+        domain_refresh_interval = min(
+            86400,
+            max(
+                1800,
+                int(config.get("domain_refresh_interval", 21600) or 21600),
+            ),
+        )
         max_batch_targets = min(
             50, max(0, int(config.get("max_batch_targets", 0) or 0))
         )
@@ -358,6 +369,8 @@ class PluginSettings:
             download_retry_times=download_retry_times,
             download_retry_interval=download_retry_interval,
             login_ttl_minutes=login_ttl_minutes,
+            domain_auto_refresh=domain_auto_refresh,
+            domain_refresh_interval=domain_refresh_interval,
             per_page=int(config.get("per_page", 10)),
             allow_group=config.get("allow_group", True),
             # 群白名单：逗号分隔的群号；为空时沿用 allow_group 的全局开关

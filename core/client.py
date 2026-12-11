@@ -245,13 +245,42 @@ class JmClientManager:
             "pending": self._pending_domains is not None,
         }
 
+    def _domain_refresh_interval(self):
+        try:
+            value = int(
+                getattr(self.settings, "domain_refresh_interval", 21600) or 21600
+            )
+        except (TypeError, ValueError):
+            value = 21600
+        return max(1800, value)
+
+    def _format_refresh_interval(self):
+        seconds = self._domain_refresh_interval()
+        if seconds >= 3600 and seconds % 3600 == 0:
+            return f"{seconds // 3600} 小时"
+        if seconds >= 60:
+            return f"{seconds // 60} 分钟"
+        return f"{seconds} 秒"
+
     def domain_refresh_status(self):
         """返回域名刷新状态的一行文本，供 /jmdomain、/jmtest 展示。"""
+        timer_on = bool(getattr(self.settings, "domain_auto_refresh", False))
+        timer = (
+            f"每 {self._format_refresh_interval()}"
+            if timer_on
+            else "关闭"
+        )
         state = self._domain_refresh_state
         if not state:
-            return "🔄 域名刷新：尚未执行（候选域名耗尽时自动触发）"
+            return (
+                "🔄 域名刷新：尚未执行"
+                f"（候选耗尽时自动触发；定时刷新：{timer}）"
+            )
         if state.get("skipped"):
-            return f"🔄 域名刷新：跳过（{state['skipped']}）"
+            return (
+                f"🔄 域名刷新：跳过（{state['skipped']}）；"
+                f"定时刷新：{timer}"
+            )
         when = time.strftime("%m-%d %H:%M", time.localtime(state.get("at") or 0))
         trigger = {
             "failover": "候选耗尽",
@@ -265,6 +294,7 @@ class JmClientManager:
         )
         if self._pending_domains is not None:
             line += "，下载结束后应用"
+        line += f"；定时刷新：{timer}"
         return line
 
     @staticmethod
@@ -433,6 +463,23 @@ class JmClientManager:
             return False
         finally:
             self._domain_refresh_lock.release()
+
+    async def domain_refresh_loop(self):
+        """定时刷新域名；仅在 ``domain_auto_refresh`` 开启时由 main 挂载。"""
+        while True:
+            await asyncio.sleep(self._domain_refresh_interval())
+            if not getattr(self.settings, "domain_auto_refresh", False):
+                logger.info("定时域名刷新已关闭")
+                return
+            try:
+                await asyncio.to_thread(
+                    self.refresh_domains_from_upstream, "timer"
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.warning(f"定时域名刷新失败: {e}")
+                await asyncio.sleep(60)
 
     def _clear_option_cache(self, option):
         """清理上游以 option 为 key 的 album/photo 缓存。"""
