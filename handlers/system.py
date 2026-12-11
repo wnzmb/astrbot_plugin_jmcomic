@@ -23,6 +23,24 @@ def _html_domain_fallback(module_config):
     return list(fallback) if fallback else []
 
 
+async def _login_state_line(client):
+    """生成 `jmtest` 的登录态行。
+
+    BUG-037：HTML 客户端登录成功后只写 cookie，不写 `_user_id`，因此不能用
+    uid 有无判断登录态。uid 缺失时回退调用 `get_daily()`，能取到签到数据即
+    视为已登录。
+    """
+    uid = getattr(client, "_user_id", None)
+    if uid:
+        await asyncio.wait_for(asyncio.to_thread(client.get_daily), timeout=10)
+        return "\n🔐 登录态：✅ 正常"
+    try:
+        await asyncio.wait_for(asyncio.to_thread(client.get_daily), timeout=10)
+    except Exception:
+        return "\n🔐 登录态：⚠️ 已创建客户端但未获取到 uid"
+    return "\n🔐 登录态：✅ 正常（HTML 客户端不返回 uid）"
+
+
 class SystemHandler:
     def __init__(self, settings, access, client, messaging):
         self.settings = settings
@@ -145,14 +163,7 @@ class SystemHandler:
                 client = await asyncio.wait_for(
                     asyncio.to_thread(self.client.get_client), timeout=15
                 )
-                uid = getattr(client, "_user_id", None)
-                if uid:
-                    await asyncio.wait_for(
-                        asyncio.to_thread(client.get_daily), timeout=10
-                    )
-                    lines.append("\n🔐 登录态：✅ 正常")
-                else:
-                    lines.append("\n🔐 登录态：⚠️ 已创建客户端但未获取到 uid")
+                lines.append(await _login_state_line(client))
             except asyncio.TimeoutError:
                 lines.append("\n🔐 登录态：❌ 超时（15 秒）")
             except Exception as e:

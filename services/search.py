@@ -122,10 +122,10 @@ class SearchService:
                     total_int = int(total)
                 except (TypeError, ValueError):
                     total_int = None
+            # BUG-036：HTML 镜像搜索页不暴露总数，`JmSearchPage.total` 恒为 0，
+            # 但 items 有真实条目。0 只能视为「总数未知」，不能据此判无结果。
             if total_int is not None and total_int <= 0:
-                self.pagination.clear(event)
-                yield self.messaging.plain(event, no_result_text)
-                return
+                total_int = None
             if total_int is not None:
                 max_page = math.ceil(total_int / PER_QQ_PAGE)
                 if qq_page > max_page:
@@ -135,13 +135,24 @@ class SearchService:
                     )
                     return
 
+            if not all_items:
+                self.pagination.clear(event)
+                if total_int is None and qq_page == 1:
+                    yield self.messaging.plain(event, no_result_text)
+                else:
+                    yield self.messaging.plain(event, f"第{qq_page}页没有更多结果了")
+                return
+
             if not page_items:
                 self.pagination.clear(event)
-                if total_int is not None:
-                    yield self.messaging.plain(event, f"第{qq_page}页没有更多结果了")
-                else:
-                    yield self.messaging.plain(event, no_result_text)
+                yield self.messaging.plain(event, f"第{qq_page}页没有更多结果了")
                 return
+
+            # 本轮是否还有下一页：总数未知时按「本页是否取满」推断。
+            if total_int is not None:
+                has_more = qq_page < math.ceil(total_int / PER_QQ_PAGE)
+            else:
+                has_more = end < len(all_items) or len(all_items) >= PER_WEB_PAGE
 
             results = []
             for i, (aid, item_title, tags) in enumerate(page_items):
@@ -168,12 +179,13 @@ class SearchService:
             if order_by != JmMagicConstants.ORDER_BY_LATEST:
                 next_cmd += f" {order_by}"
                 internal_next_cmd += f" {order_by}"
-            reply += f"\n下一页：{next_cmd}"
+            if has_more:
+                reply += f"\n下一页：{next_cmd}"
 
             max_page = (
                 math.ceil(total_int / PER_QQ_PAGE)
                 if total_int is not None
-                else None
+                else (None if has_more else qq_page)
             )
             self.pagination.remember(
                 event, internal_next_cmd, qq_page, max_page
