@@ -31,6 +31,51 @@ class SelectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.service.parse_download_args(["jm", "123", "-latest", "0"])
 
+    def test_parse_download_items_binds_options_per_group(self):
+        parse = self.service.parse_download_items
+
+        self.assertEqual(
+            parse(["jm", "111,222", "-c", "1-2"]), [("111,222", "1-2")]
+        )
+        self.assertEqual(
+            parse(["jm", "111", "-c", "1", "222", "-c", "2"]),
+            [("111", "1"), ("222", "2")],
+        )
+        self.assertEqual(
+            parse(["jm", "111", "-c", "1", "222"]),
+            [("111", "1"), ("222", None)],
+        )
+        self.assertEqual(parse(["jm", "111", "222"]), [("111,222", None)])
+        self.assertEqual(
+            parse(["jm", "111", "-latest", "2"]), [("111", "latest:2")]
+        )
+        self.assertEqual(parse(["jm"]), [])
+        for bad in (
+            ["jm", "-c", "1"],
+            ["jm", "111", "-c"],
+            ["jm", "111", "-c", "1", "-latest", "2"],
+            ["jm", "111", "-bad"],
+        ):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
+    def test_parse_download_args_keeps_single_group_compat(self):
+        self.assertEqual(
+            self.service.parse_download_args(["jm", "123", "-latest", "5"]),
+            ("123", "latest:5"),
+        )
+        self.assertEqual(
+            self.service.parse_download_args(["jm", "111,222", "-c", "1"]),
+            ("111,222", "1"),
+        )
+        self.assertEqual(
+            self.service.parse_download_args(["jm", "111", "222"]),
+            ("111,222", None),
+        )
+        with self.assertRaises(ValueError):
+            self.service.parse_download_args(
+                ["jm", "111", "-c", "1", "222", "-c", "2"]
+            )
     def test_normalize_target(self):
         self.assertEqual(self.service.normalize_target("JM123"), ("", "123"))
         self.assertEqual(self.service.normalize_target("a123"), ("a", "123"))

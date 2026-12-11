@@ -17,36 +17,69 @@ class SelectionService:
 
     # ========== 参数 / ID ==========
     @staticmethod
-    def parse_download_args(args):
-        """解析 /jm <目标> [-c 话] [-latest N]；PDF/ZIP 合并参数由后台配置决定"""
-        target = args[1] if len(args) > 1 else ""
-        chapter_expr = None
-        latest_count = None
-        index = 2
+    def parse_download_items(args):
+        """解析 /jm 的目标组与各自选项，返回 ``[(target_str, chapter_expr)]``。
+
+        语法：``-c`` / ``-latest`` 绑定到它前面尚未绑定选项的目标组；
+        逗号分隔的同一组共享一个选项。
+          /jm 111,222 -c 1-2      → [("111,222", "1-2")]
+          /jm 111 -c 1 222 -c 2   → [("111", "1"), ("222", "2")]
+          /jm 111 -c 1 222        → [("111", "1"), ("222", None)]
+        """
+        items = []
+        pending = []
+        index = 1
         while index < len(args):
             token = args[index]
             if token in ("-c", "--chapters"):
+                if not pending:
+                    raise ValueError("-c 前面需要先写漫画/章节ID")
                 if index + 1 >= len(args):
-                    raise ValueError("-c 后面需要填写话或页段，例如 -c 31-40 或 -c 5:201-400")
-                chapter_expr = args[index + 1]
+                    raise ValueError(
+                        "-c 后面需要填写话或页段，例如 -c 31-40 或 -c 5:201-400"
+                    )
+                items.append((",".join(pending), args[index + 1]))
+                pending = []
                 index += 2
             elif token in ("-latest", "--latest"):
+                if not pending:
+                    raise ValueError("-latest 前面需要先写漫画ID")
                 if index + 1 >= len(args):
                     raise ValueError("-latest 后面需要填写话数，例如 -latest 5")
                 raw = str(args[index + 1]).strip()
                 if not raw.isdigit() or int(raw) <= 0:
                     raise ValueError("-latest 需要大于 0 的整数，例如 -latest 5")
-                latest_count = int(raw)
+                items.append((",".join(pending), f"latest:{int(raw)}"))
+                pending = []
                 index += 2
             elif token.startswith("-"):
                 raise ValueError(f"无法识别的选项：{token}")
             else:
-                raise ValueError(f"无法识别的参数：{token}")
-        if latest_count is not None:
-            if chapter_expr:
-                raise ValueError("-c 和 -latest 不能同时使用")
-            chapter_expr = f"latest:{latest_count}"
-        return target, chapter_expr
+                pending.append(token)
+                index += 1
+        if pending:
+            items.append((",".join(pending), None))
+        return items
+
+    @classmethod
+    def parse_download_args(cls, args):
+        """兼容单组参数的旧接口：返回 ``(target, chapter_expr)``。
+
+        多个目标使用不同 ``-c`` / ``-latest`` 时无法压成一个表达式，
+        调用方应改用 ``parse_download_items()``。
+        """
+        items = cls.parse_download_items(args)
+        if not items:
+            return "", None
+        if len(items) == 1:
+            return items[0]
+        exprs = {expr for _target, expr in items}
+        if len(exprs) == 1:
+            return ",".join(target for target, _expr in items), items[0][1]
+        raise ValueError(
+            "多个目标使用了不同的 -c/-latest，请按目标分别书写，"
+            "例如：/jm 111 -c 1 222 -c 2"
+        )
 
     @staticmethod
     def split_targets(target_str):

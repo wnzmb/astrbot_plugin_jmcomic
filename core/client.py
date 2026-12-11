@@ -151,6 +151,16 @@ class JmClientManager:
             self._sync_generation()
             self._apply_pending_domain_refresh()
             if (
+                self._domain_key() == "html"
+                and not self._current_domains()
+            ):
+                # HTML 空 domain 依赖本机常不可达的 jm365.work；首条命令前先
+                # 尝试从发布页补一次，避免必须手动 /jmdomain refresh。
+                # 受 30 分钟冷却约束，失败不会反复请求。
+                self.refresh_domains_from_upstream(
+                    trigger="startup", defer_if_busy=False
+                )
+            if (
                 self._cached_client is not None
                 and time.monotonic() - self._cached_at < self.login_ttl_seconds
             ):
@@ -286,6 +296,7 @@ class JmClientManager:
             "failover": "候选耗尽",
             "manual": "手动",
             "timer": "定时",
+            "startup": "启动",
         }.get(state.get("trigger"), state.get("trigger") or "未知")
         result = "成功" if state.get("ok") else "失败"
         line = (
@@ -306,15 +317,24 @@ class JmClientManager:
         return text if "." in text else ""
 
     def _probe_domain(self, domain):
-        """探活单个域名：API 探 /setting，HTML 探首页。"""
-        import requests
+        """探活单个域名：API 探 /setting，HTML 探首页。
 
+        站点/CDN 会偶发超时，单次失败不直接判死，再给一次较短超时重试。
+        """
         path = "/setting" if self._domain_key() == "api" else "/"
         url = f"https://{domain}{path}"
+        for timeout in (5, 4):
+            if self._probe_domain_once(url, timeout):
+                return True
+        return False
+
+    def _probe_domain_once(self, url, timeout):
+        import requests
+
         session = requests.Session()
         session.trust_env = False
         try:
-            kwargs = {"timeout": 5, "allow_redirects": True}
+            kwargs = {"timeout": timeout, "allow_redirects": True}
             if getattr(self.settings, "use_proxy", False) and getattr(
                 self.settings, "proxy_url", ""
             ):
@@ -379,7 +399,7 @@ class JmClientManager:
                 candidates.append(host)
         if not candidates:
             return [], 0
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             alive = list(pool.map(self._probe_domain, candidates))
         ok = [d for d, hit in zip(candidates, alive) if hit]
         return ok, len(candidates) - len(ok)

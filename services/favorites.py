@@ -73,6 +73,38 @@ class FavoritesService:
     async def delete_favorite(self, client, album_id, folder_id='0'):
         return await self._call(client, 'delete_favorite_album', album_id, folder_id=folder_id)
 
+    # ---------- 2.7.15 收藏夹管理（新建/重命名/删除/移动） ----------
+    async def create_folder(self, client, name):
+        return await self._call(
+            client, "create_favorite_folder", name, username=self._username()
+        )
+
+    async def rename_folder(self, client, folder_id, name):
+        return await self._call(
+            client,
+            "rename_favorite_folder",
+            folder_id,
+            name,
+            username=self._username(),
+        )
+
+    async def delete_folder(self, client, folder_id):
+        return await self._call(
+            client,
+            "delete_favorite_folder",
+            folder_id,
+            username=self._username(),
+        )
+
+    async def move_album_to_folder(self, client, album_id, folder_id):
+        return await self._call(
+            client,
+            "move_favorite_album",
+            album_id,
+            folder_id,
+            username=self._username(),
+        )
+
     async def favorite_state(self, client, album_id):
         """返回 (是否已收藏, 漫画详情)"""
         self.clear_client_cache(client)

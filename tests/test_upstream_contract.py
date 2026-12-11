@@ -147,6 +147,21 @@ class UpstreamContractTest(unittest.TestCase):
             "API 域名刷新依赖 JmApiClient.fetch_latest_api_domain_for_module",
         )
 
+    def test_favorite_folder_management_symbols(self):
+        """v0.7.33 起 /jmfav 管理依赖 2.7.15 的写接口；旧版按 hasattr 降级。"""
+        if not jmcompat.version_at_least("2.7.15"):
+            self.skipTest("jmcomic < 2.7.15 没有收藏夹管理接口")
+        for cls in (jmcomic.JmApiClient, jmcomic.JmHtmlClient):
+            for name in (
+                "create_favorite_folder",
+                "rename_favorite_folder",
+                "delete_favorite_folder",
+                "move_favorite_album",
+            ):
+                self.assertTrue(
+                    hasattr(cls, name), f"{cls.__name__} 缺少 {name}"
+                )
+
     # ---------- 其它已用接口 ----------
     def test_favorite_and_comment_apis(self):
         for name in (

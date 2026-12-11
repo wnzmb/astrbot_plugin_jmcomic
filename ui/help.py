@@ -27,7 +27,7 @@ def build_help_text(settings, quota):
     max_batch_hint = f"（每批最多 {max_batch} 个目标）" if max_batch > 0 else ""
 
     return (
-        "📖 漫画站插件 帮助 v0.7.32\n"
+        "📖 漫画站插件 帮助 v0.7.33\n"
         "━━━━━━━━━━━━━━━\n"
         "🔍 搜索：\n"
         "  /jms 关键词 [页码] [排序]   全站搜索\n"
@@ -53,6 +53,7 @@ def build_help_text(settings, quota):
         "  /jm <id> -c 5:201-          从第5话第201页继续（页段续传）\n"
         "  /jm <id> -c 5:201-400       只下第5话第201-400页\n"
         "  /jm <id> -latest 5          只下最新5话\n"
+        "  /jm 111 -c 1 222 -c 5:1-10  批量时逐本指定话/页段\n"
         "  /jmzip <漫画id>             下载整本，按后台话数自动合并ZIP\n"
         "  /jmzip <章节id>             自动识别为单话，发一个ZIP\n"
         "  /jmzip id1,id2,id3          批量下载，支持漫画/章节ID混合\n"
@@ -70,6 +71,10 @@ def build_help_text(settings, quota):
         "  /jmfav <文件夹id>           查看指定收藏夹\n"
         "  /jmfav add <漫画id>         添加收藏\n"
         "  /jmfav del <漫画id>         移除收藏\n"
+        "  /jmfav mk <名称>            新建收藏夹\n"
+        "  /jmfav rename <id> <新名>   重命名收藏夹\n"
+        "  /jmfav rm <id>              删除空收藏夹（再输一次确认）\n"
+        "  /jmfav mv <漫画id> <id>     把已收藏漫画移到文件夹\n"
         "  /jmfav export [文件夹id]    导出收藏夹CSV（{confirm_timeout}秒内再输一次确认）\n"
         "━━━━━━━━━━━━━━━\n"
         "🔔 订阅：\n"

@@ -23,6 +23,20 @@ class Messaging:
 
 
 class DownloadRunnerTest(unittest.TestCase):
+    def test_normalize_targets_dedupes_by_target_and_expr(self):
+        runner = DownloadRunner(
+            SimpleNamespace(), None, None, None, Messaging(),
+            None, None, None, Selection(), None, None,
+        )
+
+        targets = runner._normalize_targets(
+            [("1,2", "1-2"), ("1", "3-4"), ("1", "1-2")]
+        )
+
+        self.assertEqual(
+            [(item[2], item[3]) for item in targets],
+            [("1", "1-2"), ("2", "1-2"), ("1", "3-4")],
+        )
     def test_batch_limit_rejects_before_download(self):
         runner = DownloadRunner(
             SimpleNamespace(max_batch_targets=1),

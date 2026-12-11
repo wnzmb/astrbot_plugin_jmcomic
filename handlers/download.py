@@ -33,29 +33,28 @@ class DownloadHandler:
             return
 
         try:
-            target, chapter_expr = self.selection.parse_download_args(args)
+            items = self.selection.parse_download_items(args)
         except ValueError as e:
             yield self.messaging.plain(event, f"⚠️ {e}\n用法：/jm <漫画id|章节id> [-c 章节|章节:起页-止页] [-latest N]")
             return
-        if not target:
+        if not items:
             yield self.messaging.plain(event, "用法：/jm <漫画id|章节id> [-c 章节|章节:起页-止页] [-latest N]")
             return
-        async for message in self.consume(
-            event, target, "pdf", chapter_expr
-        ):
+        async for message in self.consume(event, items, "pdf"):
             yield message
 
-    async def consume(self, event, target, output_format, chapter_expr):
+    async def consume(self, event, items, output_format):
         """包装下载生成器，登记当前任务供 /jmstop 取消。"""
         task = asyncio.current_task()
         user_id = str(event.get_sender_id())
         if task is not None:
             self.state.download_tasks.setdefault(user_id, set()).add(task)
-            album_hint = str(target).strip() if str(target).strip().isdigit() else ""
+            first_target = items[0][0] if items else ""
+            album_hint = str(first_target).strip() if str(first_target).strip().isdigit() else ""
             self.progress.set_active(user_id, task, album_hint)
         try:
             async for message in self.runner.run_download(
-                event, target, output_format, chapter_expr
+                event, "", output_format, items=items
             ):
                 yield message
         except asyncio.CancelledError:
@@ -193,14 +192,12 @@ class DownloadHandler:
             return
 
         try:
-            target, chapter_expr = self.selection.parse_download_args(args)
+            items = self.selection.parse_download_items(args)
         except ValueError as e:
             yield self.messaging.plain(event, f"⚠️ {e}\n用法：/jmzip <漫画id|章节id> [-c 章节|章节:起页-止页] [-latest N]")
             return
-        if not target:
+        if not items:
             yield self.messaging.plain(event, "用法：/jmzip <漫画id|章节id> [-c 章节|章节:起页-止页] [-latest N]")
             return
-        async for message in self.consume(
-            event, target, "zip", chapter_expr
-        ):
+        async for message in self.consume(event, items, "zip"):
             yield message

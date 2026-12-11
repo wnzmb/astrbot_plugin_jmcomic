@@ -16,6 +16,8 @@ class PluginState:
     page_sessions: dict[tuple, dict] = field(default_factory=dict)
     # 收藏夹导出二次确认：key=(发送者, umo, 操作) -> 首次输入时间
     pending_exports: dict[tuple, float] = field(default_factory=dict)
+    # 收藏夹删除二次确认：key=(发送者, umo, 文件夹id) -> 首次输入时间
+    pending_folder_ops: dict[tuple, float] = field(default_factory=dict)
     # 评论总页数缓存：key -> 页数
     comment_page_cache: dict = field(default_factory=dict)
     # /jmclean 二次确认：key=(sender, umo, days) -> 截止时间

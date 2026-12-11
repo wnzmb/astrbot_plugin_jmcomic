@@ -40,24 +40,33 @@ class DownloadRunner:
         }
         return mapping.get(int(count), [])
 
-    async def run_download(self, event, target_str, output_format,
-                           chapter_expr=None):
-        """统一下载入口：PDF/ZIP、单本/批量、漫画ID/章节ID、QQ文件限额"""
-        raw_targets = split_targets(target_str)
-        if not raw_targets:
-            yield self.messaging.plain(event, "❌ 未解析到有效ID")
-            return
-
+    def _normalize_targets(self, items):
+        """展开目标组并按 (target, expr) 去重，保留同书不同页段。"""
         targets = []
         seen = set()
-        for raw in raw_targets:
-            prefix, target_id = self.selection.normalize_target(raw)
-            key = f"{prefix}:{target_id}" if prefix else target_id
-            if key in seen:
-                continue
-            seen.add(key)
-            targets.append((raw, prefix, target_id))
+        for item_target, item_expr in items:
+            for raw in split_targets(item_target):
+                prefix, target_id = self.selection.normalize_target(raw)
+                key = (
+                    f"{prefix}:{target_id}" if prefix else target_id,
+                    item_expr or "",
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                targets.append((raw, prefix, target_id, item_expr))
+        return targets
 
+    async def run_download(self, event, target_str, output_format,
+                           chapter_expr=None, items=None):
+        """统一下载入口：PDF/ZIP、单本/批量、漫画ID/章节ID、QQ文件限额
+
+        ``items`` 为 ``parse_download_items()`` 的结果，用于逐目标绑定
+        ``-c`` / ``-latest``；不传时退化为「单目标 + chapter_expr」。
+        """
+        if items is None:
+            items = [(target_str, chapter_expr)]
+        targets = self._normalize_targets(items)
         if not targets:
             yield self.messaging.plain(event, "❌ 未解析到有效ID")
             return
@@ -96,7 +105,7 @@ class DownloadRunner:
         )
         sent_messages += 1
 
-        for target_index, (raw, prefix, target_id) in enumerate(targets):
+        for target_index, (raw, prefix, target_id, expr) in enumerate(targets):
             target_label = f"[{target_index + 1}/{len(targets)}] JM{target_id}"
             try:
                 target = await self.selection.resolve_target(client, raw)
@@ -113,15 +122,15 @@ class DownloadRunner:
                 failed.append(raw)
                 yield self.messaging.plain(event, f"⚠️ {target_label} 没有话")
                 continue
-            if kind == "photo" and chapter_expr and str(chapter_expr).startswith("latest:"):
+            if kind == "photo" and expr and str(expr).startswith("latest:"):
                 failed.append(raw)
                 yield self.messaging.plain(
                     event, f"⚠️ {target_label} -latest 仅支持漫画ID，不支持单章节ID"
                 )
                 continue
 
-            if kind == "album" and chapter_expr:
-                selected, invalid, notes = self.selection.select_chapters(chapters, chapter_expr)
+            if kind == "album" and expr:
+                selected, invalid, notes = self.selection.select_chapters(chapters, expr)
                 if notes:
                     yield self.messaging.plain(event, "⚠️ 话提示：" + "；".join(notes))
                 if invalid:
@@ -133,8 +142,8 @@ class DownloadRunner:
             elif kind == "album":
                 selected = [(i + 1, ch, None) for i, ch in enumerate(chapters)]
             else:
-                if chapter_expr and (":" in chapter_expr or "：" in chapter_expr):
-                    selected, invalid, notes = self.selection.select_chapters(chapters, chapter_expr)
+                if expr and (":" in expr or "：" in expr):
+                    selected, invalid, notes = self.selection.select_chapters(chapters, expr)
                     if notes:
                         yield self.messaging.plain(event, "⚠️ 页码提示：" + "；".join(notes))
                     if invalid:
@@ -158,7 +167,7 @@ class DownloadRunner:
 
             # -c/-latest 选中的章节来自 album 列表，列表对象没有 page_arr，
             # 先补真实页数，否则 selected_total 和 done_pages 会恒为 0。
-            if selected and kind == "album" and chapter_expr and album_id:
+            if selected and kind == "album" and expr and album_id:
                 try:
                     unique_photos = []
                     seen_photo_ids = set()
@@ -192,14 +201,14 @@ class DownloadRunner:
                 self.catalog.photo_range_pages(photo, page_range)
                 for _index, photo, page_range in selected
             )
-            if selected_total <= 0 and kind == "album" and not chapter_expr:
+            if selected_total <= 0 and kind == "album" and not expr:
                 try:
                     selected_total = max(0, int(getattr(album, "page_count", 0) or 0))
                 except (TypeError, ValueError):
                     selected_total = 0
             # 选章/单章不走整本 ProgressDownloader；清掉同一 album 上一次整本
             # 下载留下的旧进度，避免 /jmnow 取 max 时显示整本总页数。
-            if not (kind == "album" and not chapter_expr):
+            if not (kind == "album" and not expr):
                 ProgressDownloader._progress.pop(str(album_id or target_id), None)
             self.progress.update(
                 user_id,
@@ -210,11 +219,11 @@ class DownloadRunner:
             )
             album_dir = None
             # 选章/单章先找已有漫画目录，便于复用已有图片缓存
-            if album_id and not (kind == "album" and not chapter_expr):
+            if album_id and not (kind == "album" and not expr):
                 album_dir = self.cache.find_album_dir(album_id)
 
             # 整本下载走 download_album_async；选章/单章逐章下载
-            if kind == "album" and not chapter_expr:
+            if kind == "album" and not expr:
                 holder = {}
                 try:
                     async for message in self.download.download_album_progress(

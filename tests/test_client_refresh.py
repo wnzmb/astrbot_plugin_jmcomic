@@ -189,6 +189,32 @@ class DomainRefreshTest(unittest.TestCase):
         )
         self.assertEqual(JmClientManager._normalize_host(""), "")
 
+    def test_empty_html_domain_refreshes_on_first_client(self):
+        """BUG-033 后续：HTML 空 domain 首条命令前先补一次域名。"""
+        manager = make_manager([])
+        manager.settings.client_type = "html"
+        manager.settings.option.client.domain = {"html": []}
+        calls = []
+        manager.refresh_domains_from_upstream = (
+            lambda trigger="failover", force=False, defer_if_busy=True:
+            calls.append(trigger) or False
+        )
+
+        manager.get_client()
+
+        self.assertEqual(calls, ["startup"])
+
+    def test_empty_api_domain_does_not_refresh_on_client(self):
+        manager = make_manager([])
+        calls = []
+        manager.refresh_domains_from_upstream = (
+            lambda *a, **k: calls.append(1) or False
+        )
+
+        manager.get_client()
+
+        self.assertEqual(calls, [])
+
     def test_status_reports_timer_setting(self):
         manager = make_manager(["a.example"])
         self.assertIn("定时刷新：关闭", manager.domain_refresh_status())

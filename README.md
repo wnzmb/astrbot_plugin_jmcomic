@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.32-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.33-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -64,7 +64,7 @@
    - 漫画信息页 `include_info_page`：默认开启；关闭后 PDF 不加信息首页、ZIP 不附 `漫画信息.txt`，PDF 标题属性仍保留
    - 翻页会话有效期 `page_turn_timeout`：默认 60 秒；列表、搜索、评论、历史、排行榜发出后，在此时间内发送“下一页/下页”或 `/jmnext` 可自动翻页；填 `0` 关闭自动翻页会话
    - 文字翻页开关 `page_turn_keyword_enabled`：默认开启；关闭后不再响应纯文本“下一页/下页”，`/jmnext` 仍可用
-   - 危险操作确认有效期 `confirm_timeout`：默认 30 秒；`/jmclean` 和 `/jmfav export` 需在此时间内再次发送相同命令
+   - 危险操作确认有效期 `confirm_timeout`：默认 30 秒；`/jmclean`、`/jmfav export` 和 `/jmfav rm` 需在此时间内再次发送相同命令
    - 话页数后台预取 `page_prefetch_pages`：默认 2 页，范围 0-5；`jmv`/`jmlist` 当前页显示后，后台继续预取之后 N 页的话页数，`0` 关闭
    - 详情封面 `send_cover`：默认开启；关闭后 `/jmv` 不再发送封面，单次仍可用 `-pic` 临时关闭
    - 代理 `use_proxy` / `proxy_url`：默认关闭直连；开启后填写 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`
@@ -120,6 +120,7 @@
 | `/jm` | `/jm <漫画id>` | 下载整本，按 `pdf_page_limit` 自动分册 |
 | `/jm` | `/jm <章节id>` | 自动识别为单话，发一个 PDF |
 | `/jm` | `/jm id1,id2,id3` | 批量下载，支持漫画/章节 ID 混合；受 `max_batch_targets` 限制（0=不限） |
+| `/jm` | `/jm 111 -c 1 222 -c 5:1-10` | 批量时逐本绑定 `-c`/`-latest`；逗号分隔的同一组共享一个选项 |
 | `/jm` | `/jm <id> -c 31` | 只下第 31 话 |
 | `/jm` | `/jm <id> -c 31-40` | 下第 31 到 40 话，按后台页数上限分册 |
 | `/jm` | `/jm <id> -c 31,35,40` | 下指定话，按后台页数上限分册 |
@@ -190,6 +191,10 @@
 | `/jmfav` | `/jmfav <文件夹id>` | 查看指定收藏夹内容 |
 | `/jmfav` | `/jmfav add <漫画id>` | 添加收藏（先检查是否已收藏，避免反向操作） |
 | `/jmfav` | `/jmfav del <漫画id>` | 移除收藏（先检查是否已收藏） |
+| `/jmfav` | `/jmfav mk <名称>` | 新建收藏夹（jmcomic 2.7.15+） |
+| `/jmfav` | `/jmfav rename <文件夹id> <新名称>` | 重命名收藏夹 |
+| `/jmfav` | `/jmfav rm <文件夹id>` | 删除空收藏夹；首次输入提示，`confirm_timeout` 秒内再次输入才执行 |
+| `/jmfav` | `/jmfav mv <漫画id> <文件夹id>` | 把已收藏的漫画移动到指定收藏夹 |
 | `/jmfav` | `/jmfav export [文件夹id]` | 导出收藏夹 CSV；首次输入提示，`confirm_timeout` 秒内再次输入相同命令才执行（无加密/无密码） |
 
 ### 🔔 订阅更新

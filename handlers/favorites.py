@@ -24,6 +24,10 @@ class FavoritesHandler:
         /jmfav <文件夹id> → 查看文件夹里的内容
         /jmfav add <漫画id> → 把漫画加入收藏夹
         /jmfav del <漫画id> → 从收藏夹移除
+        /jmfav mk <名称> → 新建收藏夹
+        /jmfav rename <文件夹id> <新名称> → 重命名收藏夹
+        /jmfav rm <文件夹id> → 删除空收藏夹（二次确认）
+        /jmfav mv <漫画id> <文件夹id> → 把已收藏的漫画移动到文件夹
         /jmfav export [文件夹id] → 导出收藏夹 CSV（confirm_timeout 内二次确认）
         """
         if not self.access.check_permission(event):
@@ -35,6 +39,9 @@ class FavoritesHandler:
         args = event.message_str.split()
 
         operation = args[1].lower() if len(args) >= 2 else ""
+        folder_name = ""
+        folder_id = ""
+        move_album_id = ""
         if operation in ("add", "del"):
             if len(args) != 3:
                 yield self.messaging.plain(event,
@@ -46,6 +53,49 @@ class FavoritesHandler:
             if not album_id.isdigit() or int(album_id) <= 0:
                 yield self.messaging.plain(event, f"❌ 漫画ID必须是大于 0 的数字：{args[2]}")
                 return
+        elif operation in ("mk", "new", "create"):
+            if len(args) < 3:
+                yield self.messaging.plain(event, "用法：/jmfav mk <名称>\n示例：/jmfav mk 收藏分类A")
+                return
+            folder_name = " ".join(args[2:]).strip()
+            if not folder_name:
+                yield self.messaging.plain(event, "❌ 收藏夹名称不能为空")
+                return
+            if len(folder_name) > 50:
+                yield self.messaging.plain(event, "❌ 收藏夹名称最多 50 个字符")
+                return
+        elif operation in ("rename", "ren"):
+            if len(args) < 4:
+                yield self.messaging.plain(event, "用法：/jmfav rename <文件夹id> <新名称>")
+                return
+            if not re.fullmatch(r"\d+", args[2]) or int(args[2]) <= 0:
+                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}")
+                return
+            folder_id = str(int(args[2]))
+            folder_name = " ".join(args[3:]).strip()
+            if not folder_name:
+                yield self.messaging.plain(event, "❌ 收藏夹名称不能为空")
+                return
+        elif operation == "rm":
+            if len(args) != 3:
+                yield self.messaging.plain(event, "用法：/jmfav rm <文件夹id>\n注意：服务端只允许删除空收藏夹")
+                return
+            if not re.fullmatch(r"\d+", args[2]) or int(args[2]) <= 0:
+                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}")
+                return
+            folder_id = str(int(args[2]))
+        elif operation in ("mv", "move"):
+            if len(args) != 4:
+                yield self.messaging.plain(event, "用法：/jmfav mv <漫画id> <文件夹id>")
+                return
+            _, move_album_id = self.selection.normalize_target(args[2])
+            if not move_album_id.isdigit() or int(move_album_id) <= 0:
+                yield self.messaging.plain(event, f"❌ 漫画ID必须是大于 0 的数字：{args[2]}")
+                return
+            if not re.fullmatch(r"\d+", args[3]) or int(args[3]) <= 0:
+                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[3]}")
+                return
+            folder_id = str(int(args[3]))
         elif operation == "export":
             if len(args) > 3:
                 yield self.messaging.plain(event,
@@ -109,6 +159,28 @@ class FavoritesHandler:
                 yield self.messaging.plain(event, "❌ 文件夹ID不能是负数")
                 return
 
+        if operation == "rm":
+            confirm_timeout = max(
+                1, int(getattr(self.settings, "confirm_timeout", 30) or 30)
+            )
+            now = time.monotonic()
+            user_key = (str(event.get_sender_id()), event.unified_msg_origin)
+            key = (*user_key, f"folder-rm:{folder_id}")
+            self.state.pending_folder_ops = {
+                k: v for k, v in self.state.pending_folder_ops.items()
+                if now - v <= confirm_timeout
+            }
+            if key not in self.state.pending_folder_ops:
+                self.state.pending_folder_ops[key] = now
+                yield self.messaging.plain(event,
+                    f"⚠️ 即将删除收藏夹 [ID:{folder_id}]。\n"
+                    "服务端只允许删除空收藏夹，删除后不可恢复。\n"
+                    f"请在 {confirm_timeout} 秒内再次输入完全相同的命令确认：\n"
+                    f"/jmfav rm {folder_id}"
+                )
+                return
+            self.state.pending_folder_ops.pop(key, None)
+
         try:
             client = await self.client.get_client_async()
 
@@ -117,6 +189,77 @@ class FavoritesHandler:
 
             if not username:
                 yield self.messaging.plain(event, "⚠️ 未配置登录账号，无法使用收藏夹功能")
+                return
+
+            # /jmfav mk / rename / rm / mv — jmcomic 2.7.15 收藏夹管理
+            if operation in ("mk", "new", "create"):
+                if not hasattr(client, "create_favorite_folder"):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 jmcomic 版本不支持新建收藏夹，请升级到 2.7.15+"
+                    )
+                    return
+                yield self.messaging.plain(event, f"🗂️ 正在新建收藏夹「{folder_name}」...")
+                await self.favorites.create_folder(client, folder_name)
+                self.favorites.clear_client_cache(client)
+                yield self.messaging.plain(event,
+                    f"✅ 已新建收藏夹「{folder_name}」（新文件夹 ID 见下方列表）"
+                )
+                yield self.messaging.plain(event, await self._render_folders(client))
+                return
+
+            if operation in ("rename", "ren"):
+                if not hasattr(client, "rename_favorite_folder"):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 jmcomic 版本不支持重命名收藏夹，请升级到 2.7.15+"
+                    )
+                    return
+                yield self.messaging.plain(event,
+                    f"✏️ 正在把收藏夹 [ID:{folder_id}] 重命名为「{folder_name}」..."
+                )
+                await self.favorites.rename_folder(client, folder_id, folder_name)
+                self.favorites.clear_client_cache(client)
+                yield self.messaging.plain(event,
+                    f"✅ 收藏夹 [ID:{folder_id}] 已重命名为「{folder_name}」"
+                )
+                yield self.messaging.plain(event, await self._render_folders(client))
+                return
+
+            if operation == "rm":
+                if not hasattr(client, "delete_favorite_folder"):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 jmcomic 版本不支持删除收藏夹，请升级到 2.7.15+"
+                    )
+                    return
+                yield self.messaging.plain(event, f"🗑️ 正在删除收藏夹 [ID:{folder_id}]...")
+                await self.favorites.delete_folder(client, folder_id)
+                self.favorites.clear_client_cache(client)
+                yield self.messaging.plain(event, f"✅ 已删除收藏夹 [ID:{folder_id}]")
+                yield self.messaging.plain(event, await self._render_folders(client))
+                return
+
+            if operation in ("mv", "move"):
+                if not hasattr(client, "move_favorite_album"):
+                    yield self.messaging.plain(event,
+                        "⚠️ 当前 jmcomic 版本不支持移动收藏，请升级到 2.7.15+"
+                    )
+                    return
+                yield self.messaging.plain(event,
+                    f"📦 正在检查 JM{move_album_id} 的收藏状态..."
+                )
+                is_fav, _album = await self.favorites.favorite_state(client, move_album_id)
+                if not is_fav:
+                    yield self.messaging.plain(event,
+                        f"ℹ️ JM{move_album_id} 尚未收藏，请先 /jmfav add {move_album_id}"
+                    )
+                    return
+                await self.favorites.move_album_to_folder(
+                    client, move_album_id, folder_id
+                )
+                self.favorites.clear_client_cache(client)
+                yield self.messaging.plain(event,
+                    f"✅ 已把 JM{move_album_id} 移动到收藏夹 [ID:{folder_id}]"
+                )
+                yield self.messaging.plain(event, await self._render_folders(client))
                 return
 
             # /jmfav add <id> — 添加收藏（仅API客户端支持）
@@ -175,26 +318,35 @@ class FavoritesHandler:
 
             # /jmfav — 列出收藏夹文件夹
             yield self.messaging.plain(event, "⭐ 获取我的收藏夹列表...")
-            page = await self.favorites.fetch_folder(client, 1)
-
-            # 列出所有收藏夹文件夹
-            folders = list(page.iter_folder_id_name())
-            if not folders:
-                # 如果没有文件夹列表，直接显示全部收藏
-                yield self.messaging.plain(event,
-                    await self.favorites.render_favorites(client, '0', "⭐ 我的收藏", 20)
-                )
-                return
-
-            # 显示文件夹列表
-            folder_lines = []
-            for fid, fname in folders:
-                fname_cn = self.text.safe_text(fname, self.settings.convert_title)
-                folder_lines.append(f"  📁 [ID:{fid}] {fname_cn}")
-
-            reply = "⭐ 我的收藏夹文件夹：\n\n" + "\n".join(folder_lines)
-            reply += "\n\n💡 /jmfav <文件夹id> 查看内容，/jmfav add <漫画id> 添加收藏"
-            yield self.messaging.plain(event, reply)
+            yield self.messaging.plain(event, await self._render_folders(client))
 
         except Exception as e:
             yield self.messaging.plain(event, self.client.handle_exception(e, "收藏夹操作"))
+
+    async def _render_folders(self, client):
+        """渲染收藏夹文件夹列表；没有文件夹时回退显示「全部」收藏。"""
+        page = await self.favorites.fetch_folder(client, 1)
+        folders = []
+        seen = set()
+        for fid, fname in page.iter_folder_id_name():
+            fid = str(fid)
+            # 0 = 「全部/請選擇資料夾」，不是真实文件夹；镜像站可能重复返回
+            if fid == "0" or fid in seen:
+                continue
+            seen.add(fid)
+            folders.append((fid, fname))
+        if not folders:
+            return await self.favorites.render_favorites(
+                client, '0', "⭐ 我的收藏", 20
+            )
+        folder_lines = []
+        for fid, fname in folders:
+            fname_cn = self.text.safe_text(fname, self.settings.convert_title)
+            folder_lines.append(f"  📁 [ID:{fid}] {fname_cn}")
+        reply = "⭐ 我的收藏夹文件夹：\n\n" + "\n".join(folder_lines)
+        reply += (
+            "\n\n💡 /jmfav <文件夹id> 查看内容"
+            "\n   /jmfav mk <名称> 新建，/jmfav rename <id> <新名称> 重命名"
+            "\n   /jmfav rm <id> 删除空收藏夹，/jmfav mv <漫画id> <文件夹id> 移动"
+        )
+        return reply

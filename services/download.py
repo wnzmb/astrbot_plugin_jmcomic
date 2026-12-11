@@ -72,6 +72,7 @@ class DownloadService:
             )
             cancelled_exc = jmcompat.exceptions("DownloadCancelledException")
             auth_exc = jmcompat.exceptions("AuthExpiredException")
+            domain_exc = jmcompat.exceptions("ResponseUnexpectedException")
             ProgressDownloader._progress.pop(str(album_id), None)
             # 2.7.9+ 的协作式取消：只 cancel asyncio 任务无法中断
             # to_thread 里的同步下载，必须同时置位 DownloadControl。
@@ -107,6 +108,18 @@ class DownloadService:
                 if attempt < max_attempts:
                     logger.warning("登录态过期，刷新客户端后重试整本下载")
                     await asyncio.to_thread(self.client.refresh_client)
+                    await asyncio.sleep(self._retry_interval())
+                    continue
+                raise
+            except domain_exc as e:
+                # 自定义坏域名（如 404）可能抛 ResponseUnexpectedException，
+                # 不走 0 图分支；同样按节点失败切换域名重试（§28.8 / §30.4）。
+                if attempt < max_attempts and await asyncio.to_thread(
+                    self.client.failover_domain
+                ):
+                    yield self.messaging.plain(event,
+                        f"⚠️ 当前节点响应异常（{type(e).__name__}），已切换域名重试..."
+                    )
                     await asyncio.sleep(self._retry_interval())
                     continue
                 raise
@@ -231,6 +244,7 @@ class DownloadService:
             )
             cancelled_exc = jmcompat.exceptions("DownloadCancelledException")
             auth_exc = jmcompat.exceptions("AuthExpiredException")
+            domain_exc = jmcompat.exceptions("ResponseUnexpectedException")
             control = jm.DownloadControl()
             try:
                 with page_limit(max_page):
@@ -269,6 +283,16 @@ class DownloadService:
                     )
                     result = None
                     await asyncio.to_thread(self.client.refresh_client)
+                    await asyncio.sleep(self._retry_interval())
+                    continue
+                raise
+            except domain_exc:
+                # 坏域名返回非预期响应时同样切换域名，避免直接报错。
+                if attempt < max_attempts and await asyncio.to_thread(
+                    self.client.failover_domain
+                ):
+                    logger.warning("当前节点响应异常，切换域名重试单章下载")
+                    result = None
                     await asyncio.sleep(self._retry_interval())
                     continue
                 raise
