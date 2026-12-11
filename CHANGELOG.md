@@ -1,5 +1,19 @@
 # 更新日志
 
+## v0.7.28 - 2026-12-11
+
+### 🔧 适配 jmcomic 2.7.15
+- **登录过期自动续登**：2.7.15 起登录失效抛 `AuthExpiredException`，不再反复切域名空重试。整本/单章下载捕获该异常后 `refresh_client()` 刷新 `option.auth` 再重试，避免长下载因 cookies 过期直接失败
+- 收藏夹新建/重命名/删除/移动、移动端发表/回复评论均为新增能力，现有 `favorite_folder` / `add_favorite_album` / `delete_favorite_album` / `album_pagination` 签名未变；插件暂不接入新写操作（避免内容审核风险）
+- `decide_image_save_dir(ensure_exists=False)` 与 `{}` 组合目录规则在真实下载中验证路径仍为 `JM{id}/P{id}_第N话`
+- 移除旧 `requests` 后端不影响插件（`/jmtest` 的 requests 探测是插件自身依赖，jmcomic 默认 curl_cffi）
+- `docs/jmcomic-CHANGELOG.md` 快照更新到 2.7.15；运行环境 backend 与 `data\site-packages` 升级到 2.7.15
+
+### 🧪 测试
+- 新增 `AuthExpiredException` 刷新重试用例；全量 120 项 unittest 通过（2.7.15 安装版 + 2.7.11 源码）
+- 真实 API 2.7.15：`1484418` 详情与 `max_page=1` 下载路径/落盘正常
+- 契约 16 项、`ruff`、`compileall` 通过
+
 ## v0.7.27 - 2026-12-05
 
 ### 🔧 适配 jmcomic 2.7.13 / 2.7.14

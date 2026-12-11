@@ -256,6 +256,103 @@ class DownloadCompleteTest(unittest.TestCase):
             self.assertEqual(fake_client.failovers, 1)
             self.assertTrue((chapter / "00001.jpg").exists())
 
+    def test_auth_expired_refreshes_and_retries(self):
+        """2.7.15 登录过期异常：刷新客户端后重试，而不是直接失败。"""
+        from astrbot_plugin_jmcomic.core import jmcompat as real_compat
+        from astrbot_plugin_jmcomic.core.downloader import ProgressDownloader
+
+        class AuthExpired(Exception):
+            pass
+
+        class FakeJm:
+            def __init__(self, chapter_dir):
+                self.chapter_dir = chapter_dir
+                self.calls = 0
+
+            def DownloadControl(self):
+                class _Control:
+                    def cancel(self, reason=""):
+                        return True
+
+                return _Control()
+
+            async def download_photo_async(self, photo_id, option, **kwargs):
+                self.calls += 1
+                if self.calls == 1:
+                    raise AuthExpired("未登录或登录状态已失效")
+                (self.chapter_dir / "00001.jpg").write_bytes(b"x")
+                detail = SimpleNamespace(photo_id=photo_id, page_arr=["1"], name="x")
+                return SimpleNamespace(detail=detail)
+
+        class FakeClient:
+            def __init__(self):
+                self.refreshes = 0
+
+            def current_option(self):
+                return None
+
+            def refresh_client(self):
+                self.refreshes += 1
+                return object()
+
+            def failover_domain(self):
+                return False
+
+        class FakeCache:
+            def __init__(self, chapter):
+                self.chapter = chapter
+
+            def chapter_dir(self, photo, album_dir=None):
+                return self.chapter
+
+            def album_dir_has_images(self, folder):
+                return any(Path(folder).glob("*.jpg"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chapter = Path(tmp) / "chapter"
+            chapter.mkdir()
+            settings = SimpleNamespace(
+                download_base_dir=Path(tmp),
+                download_retry_times=1,
+                download_retry_interval=0,
+            )
+            fake = FakeJm(chapter)
+            fake_client = FakeClient()
+            service = DownloadService(
+                settings, fake_client, FakeCache(chapter), None
+            )
+            photo = SimpleNamespace(photo_id="1", page_arr=None, page_count=0)
+
+            real_module = real_compat.module
+            real_exceptions = real_compat.exceptions
+
+            def fake_module(name="jmcomic"):
+                if name == "jmcomic":
+                    return fake
+                return real_module(name)
+
+            def fake_exceptions(*names):
+                if "AuthExpiredException" in names:
+                    return (AuthExpired,)
+                return real_exceptions(*names)
+
+            with mock.patch(
+                "astrbot_plugin_jmcomic.services.download.jmcompat.module",
+                side_effect=fake_module,
+            ), mock.patch(
+                "astrbot_plugin_jmcomic.services.download.jmcompat.exceptions",
+                side_effect=fake_exceptions,
+            ), mock.patch.object(
+                service, "is_photo_complete", return_value=False
+            ), mock.patch.object(
+                ProgressDownloader, "current_impl", return_value=object
+            ):
+                folder = asyncio.run(service.ensure_photo_downloaded(photo))
+
+            self.assertEqual(folder, chapter)
+            self.assertEqual(fake.calls, 2)
+            self.assertEqual(fake_client.refreshes, 1)
+
     def test_album_empty_images_switch_domain_and_retry(self):
         """整本下载 0 图时同样切换域名重试，而不是报“找不到目录”。"""
         from astrbot_plugin_jmcomic.core.downloader import ProgressDownloader

@@ -71,6 +71,7 @@ class DownloadService:
                 "PartialDownloadFailedException", "RequestRetryAllFailException"
             )
             cancelled_exc = jmcompat.exceptions("DownloadCancelledException")
+            auth_exc = jmcompat.exceptions("AuthExpiredException")
             ProgressDownloader._progress.pop(str(album_id), None)
             # 2.7.9+ 的协作式取消：只 cancel asyncio 任务无法中断
             # to_thread 里的同步下载，必须同时置位 DownloadControl。
@@ -100,6 +101,15 @@ class DownloadService:
                 # 库侧检测到 control 已取消，转成标准取消信号，
                 # 交给 handlers/download.py 统一回复「已停止」。
                 raise asyncio.CancelledError() from None
+            except auth_exc:
+                # 2.7.15 起登录过期会抛明确异常；刷新 option.auth 后重试，
+                # 避免长下载因为 cookies 过期直接失败。
+                if attempt < max_attempts:
+                    logger.warning("登录态过期，刷新客户端后重试整本下载")
+                    await asyncio.to_thread(self.client.refresh_client)
+                    await asyncio.sleep(self._retry_interval())
+                    continue
+                raise
             except partial_exc as e:
                 folder = self.cache.find_album_dir(album_id)
                 if attempt < attempts:
@@ -220,6 +230,7 @@ class DownloadService:
                 "PartialDownloadFailedException", "RequestRetryAllFailException"
             )
             cancelled_exc = jmcompat.exceptions("DownloadCancelledException")
+            auth_exc = jmcompat.exceptions("AuthExpiredException")
             control = jm.DownloadControl()
             try:
                 with page_limit(max_page):
@@ -251,6 +262,16 @@ class DownloadService:
                 raise
             except cancelled_exc:
                 raise asyncio.CancelledError() from None
+            except auth_exc:
+                if attempt < max_attempts:
+                    logger.warning(
+                        "登录态过期，刷新客户端后重试单章下载"
+                    )
+                    result = None
+                    await asyncio.to_thread(self.client.refresh_client)
+                    await asyncio.sleep(self._retry_interval())
+                    continue
+                raise
             except partial_exc as e:
                 folder = self.cache.chapter_dir(photo, album_dir)
                 if attempt < attempts:
