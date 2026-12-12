@@ -146,17 +146,29 @@ class FavoritesService:
             body += f"\n  …还有 {total - shown} 本，/jmfav {folder_id} 查看"
         return body
 
-    async def render_favorites(self, client, folder_id='0', title='⭐ 当前收藏', limit=10):
-        """渲染收藏夹内容，操作后自动调用"""
-        page = await self._call(
+    async def render_favorites(self, client, folder_id='0', title='⭐ 当前收藏',
+                               limit=10, page=1):
+        """渲染收藏夹内容；page 为 1 起的页码，limit 为每页条数。"""
+        page = max(1, int(page or 1))
+        limit = max(1, int(limit or 10))
+        page_obj = await self._call(
             client,
             'favorite_folder',
-            1,
+            page,
             folder_id=folder_id,
             username=self._username(),
         )
-        total = getattr(page, 'total', None)
-        items = list(page.iter_id_title_tag())
+        try:
+            total = int(getattr(page_obj, 'total', 0) or 0)
+        except (TypeError, ValueError):
+            total = 0
+        items = list(page_obj.iter_id_title_tag())
+        total_pages = max(1, math.ceil(total / limit)) if total else 1
+        if page > total_pages:
+            return (
+                f"{title}：第{page}页没有更多了"
+                f"（共{total}本，最多{total_pages}页）"
+            )
         if not items:
             return f"{title}：空"
 
@@ -166,10 +178,15 @@ class FavoritesService:
             tags = [self.text.safe_text(t, self.settings.convert_tags) for t in tags]
             safe_tags = tags[:3]
             tag_str = f" [{', '.join(safe_tags)}]" if safe_tags else ""
-            results.append(f"{i+1}. [JM{aid}] {item_title}{tag_str}")
+            global_index = (page - 1) * limit + i + 1
+            results.append(f"{global_index}. [JM{aid}] {item_title}{tag_str}")
 
-        total_text = total if total is not None else len(items)
-        reply = f"{title}（共{total_text}本，显示前{len(results)}本）：\n\n" + "\n".join(results)
+        reply = (
+            f"{title}（共{total}本，第{page}/{total_pages}页）：\n\n"
+            + "\n".join(results)
+        )
+        if page < total_pages:
+            reply += f"\n\n下一页：/jmfav {folder_id} {page + 1}"
         reply += "\n\n/jmv <id> 查详情，/jm <id> 下载"
         return reply
 

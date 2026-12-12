@@ -102,13 +102,16 @@ class _FolderPage:
 
 
 class _FakeFavorites:
-    async def fetch_folder(self, client, page=1):
+    async def fetch_folder(self, client, page=1, folder_id="0"):
         return _FolderPage(
             [("0", "請選擇資料夾"), ("4851501", "测试夹")]
         )
 
     async def render_favorites(self, *args, **kwargs):
         return "fallback"
+
+    async def group_summary(self, *args, **kwargs):
+        return "summary"
 
 
 class _FakeText:
@@ -254,6 +257,155 @@ class FavoriteGroupRenderTest(unittest.TestCase):
 
         self.assertIn("全部收藏 [ID:0]", text)
         self.assertIn("API 下 [ID:0] 是「全部收藏」", text)
+
+
+class _PagedClient:
+    def __init__(self, total=25):
+        self.items = [
+            (str(i), f"书名{i}", ["tag"]) for i in range(1, total + 1)
+        ]
+
+    def favorite_folder(self, page, folder_id="0", username=""):
+        start = (page - 1) * 20
+        return _SummaryPage(len(self.items), self.items[start:start + 20])
+
+
+class FavoritePaginationTest(unittest.TestCase):
+    def _service(self):
+        return FavoritesService(
+            SimpleNamespace(convert_title=False, convert_tags=False),
+            _SummaryManager(),
+            _FakeText(),
+            None,
+            None,
+        )
+
+    def test_page_one_shows_next_hint(self):
+        text = asyncio.run(
+            self._service().render_favorites(
+                _PagedClient(), "0", "⭐ 全部收藏", 20, page=1
+            )
+        )
+
+        self.assertIn("第1/2页", text)
+        self.assertIn("1. [JM1]", text)
+        self.assertIn("20. [JM20]", text)
+        self.assertIn("下一页：/jmfav 0 2", text)
+
+    def test_page_two_uses_global_index(self):
+        text = asyncio.run(
+            self._service().render_favorites(
+                _PagedClient(), "0", "⭐ 全部收藏", 20, page=2
+            )
+        )
+
+        self.assertIn("第2/2页", text)
+        self.assertIn("21. [JM21]", text)
+        self.assertIn("25. [JM25]", text)
+        self.assertNotIn("下一页", text)
+
+    def test_page_out_of_range(self):
+        text = asyncio.run(
+            self._service().render_favorites(
+                _PagedClient(), "0", "⭐ 全部收藏", 20, page=3
+            )
+        )
+
+        self.assertIn("第3页没有更多了", text)
+        self.assertIn("共25本", text)
+
+
+class _ManyFolderFavorites:
+    def __init__(self, count):
+        self.folders = [("0", "請選擇資料夾")] + [
+            (str(1000 + i), f"夹{i}") for i in range(count)
+        ]
+
+    async def fetch_folder(self, client, page=1, folder_id="0"):
+        return _GroupPage(self.folders)
+
+
+class FavoriteFolderListPaginationTest(unittest.TestCase):
+    def _render(self, count, page):
+        handler = FavoritesHandler(
+            SimpleNamespace(convert_title=False, client_type="api"),
+            None,
+            None,
+            None,
+            _ManyFolderFavorites(count),
+            _FakeText(),
+            None,
+            None,
+        )
+        return asyncio.run(handler._render_folder_list_page(object(), page))
+
+    def test_first_page_and_next_hint(self):
+        text = self._render(12, 1)
+
+        self.assertIn("共12个，第1/2页", text)
+        self.assertIn("[ID:1009] 夹9", text)
+        self.assertNotIn("[ID:1010] 夹10", text)
+        self.assertIn("下一页：/jmfav list 2", text)
+
+    def test_last_page(self):
+        text = self._render(12, 2)
+
+        self.assertIn("第2/2页", text)
+        self.assertIn("[ID:1011] 夹11", text)
+        self.assertNotIn("下一页", text)
+
+    def test_out_of_range(self):
+        text = self._render(12, 3)
+
+        self.assertIn("第3页没有更多了", text)
+
+
+class _ConflictFavorites(_ManyFolderFavorites):
+    def __init__(self):
+        super().__init__(0)
+        self.folders = [
+            ("0", "請選擇資料夾"),
+            ("100", "旧名"),
+            ("200", "已有"),
+        ]
+
+
+class FavoriteRenameConflictTest(unittest.TestCase):
+    def _handler(self):
+        return FavoritesHandler(
+            SimpleNamespace(convert_title=False, client_type="api"),
+            None,
+            None,
+            None,
+            _ConflictFavorites(),
+            _FakeText(),
+            None,
+            None,
+        )
+
+    def test_same_name(self):
+        text = asyncio.run(
+            self._handler()._rename_conflict(object(), "100", "旧名")
+        )
+        self.assertIn("名称未变化", text)
+
+    def test_duplicate_name(self):
+        text = asyncio.run(
+            self._handler()._rename_conflict(object(), "100", "已有")
+        )
+        self.assertIn("已存在同名收藏夹 [ID:200]", text)
+
+    def test_unknown_folder(self):
+        text = asyncio.run(
+            self._handler()._rename_conflict(object(), "999", "新名")
+        )
+        self.assertIn("找不到收藏夹", text)
+
+    def test_valid_name(self):
+        text = asyncio.run(
+            self._handler()._rename_conflict(object(), "100", "新名")
+        )
+        self.assertEqual(text, "")
 
 
 if __name__ == "__main__":
