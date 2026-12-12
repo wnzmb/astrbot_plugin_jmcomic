@@ -138,7 +138,7 @@ class JmComicPlugin(Star):
         )
 
         logger.info(
-            f"JMComic 插件初始化完成 v0.7.35，客户端: {settings.client_type.upper()}，"
+            f"JMComic 插件初始化完成 v0.7.36，客户端: {settings.client_type.upper()}，"
             f"镜像站: {settings.custom_domains}，代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 

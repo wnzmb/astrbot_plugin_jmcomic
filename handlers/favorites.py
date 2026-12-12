@@ -259,10 +259,12 @@ class FavoritesHandler:
                 yield self.messaging.plain(event,
                     f"✅ 已把 JM{move_album_id} 移动到收藏夹 [ID:{folder_id}]"
                 )
-                # 需求：移动后直接展示目标文件夹里有什么
+                # 需求：移动后直接展示目标文件夹里有什么（标题带上夹名便于确认）
+                fname = await self._folder_name(client, folder_id)
+                target_title = f"⭐ 收藏夹 [ID:{folder_id}]" + (f" {fname}" if fname else "")
                 yield self.messaging.plain(event,
                     await self.favorites.render_favorites(
-                        client, folder_id, f"⭐ 收藏夹 [ID:{folder_id}]", 20
+                        client, folder_id, target_title, 20
                     )
                 )
                 return
@@ -348,6 +350,17 @@ class FavoritesHandler:
                 "分组列表会有重叠；未分组无法单独筛选。"
             )
         return "💡 HTML 下 [ID:0] 是「未分组（默认夹）」，与文件夹内容不重叠。"
+
+    async def _folder_name(self, client, folder_id):
+        """从当前夹列表里取夹名；取不到返回空串（不影响展示）。"""
+        try:
+            page = await self.favorites.fetch_folder(client, 1, "0")
+        except Exception:
+            return ""
+        for fid, fname in page.iter_folder_id_name():
+            if str(fid) == str(folder_id):
+                return self.text.safe_text(fname, self.settings.convert_title)
+        return ""
 
     async def _render_groups(self, client):
         """按来源分组展示全部收藏：ID:0 分组 + 每个自定义文件夹。"""
