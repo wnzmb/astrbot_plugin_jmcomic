@@ -137,5 +137,124 @@ class FavoriteFolderListTest(unittest.TestCase):
         self.assertIn("/jmfav 0 查看全部收藏", text)
 
 
+class _SummaryPage:
+    def __init__(self, total, items):
+        self.total = total
+        self.items = items
+
+    def iter_id_title_tag(self):
+        return iter(self.items)
+
+
+class _SummaryClient:
+    def favorite_folder(self, page, folder_id="0", username=""):
+        return _SummaryPage(
+            10,
+            [
+                (str(i), f"标题{i}", ["tag"])
+                for i in range(1, 8)
+            ],
+        )
+
+
+class _SummaryManager:
+    def configured_username(self):
+        return "user"
+
+    def is_auth_error(self, error):
+        return False
+
+
+class FavoriteGroupSummaryTest(unittest.TestCase):
+    def test_limit_and_remaining_hint(self):
+        service = FavoritesService(
+            SimpleNamespace(convert_title=False, convert_tags=False),
+            _SummaryManager(),
+            _FakeText(),
+            None,
+            None,
+        )
+
+        text = asyncio.run(
+            service.group_summary(_SummaryClient(), "0", "全部收藏 [ID:0]", 5)
+        )
+
+        self.assertIn("共10本", text)
+        self.assertIn("1. [JM1] 标题1", text)
+        self.assertIn("5. [JM5] 标题5", text)
+        self.assertNotIn("6. [JM6]", text)
+        self.assertIn("…还有 5 本，/jmfav 0 查看", text)
+
+    def test_empty_group(self):
+        class EmptyClient:
+            def favorite_folder(self, page, folder_id="0", username=""):
+                return _SummaryPage(0, [])
+
+        service = FavoritesService(
+            SimpleNamespace(convert_title=False, convert_tags=False),
+            _SummaryManager(),
+            _FakeText(),
+            None,
+            None,
+        )
+
+        text = asyncio.run(service.group_summary(EmptyClient(), "0", "空夹"))
+
+        self.assertIn("共0本", text)
+        self.assertIn("空", text)
+
+
+class _GroupPage:
+    def __init__(self, folders):
+        self.folders = folders
+
+    def iter_folder_id_name(self):
+        return iter(self.folders)
+
+
+class _GroupFakeFavorites:
+    async def fetch_folder(self, client, page=1, folder_id="0"):
+        return _GroupPage(
+            [
+                ("0", "請選擇資料夾"),
+                ("4851501", "测试夹"),
+                ("4851501", "测试夹"),
+            ]
+        )
+
+    async def group_summary(self, client, folder_id, title, limit=5):
+        return f"{title}|limit={limit}"
+
+
+class FavoriteGroupRenderTest(unittest.TestCase):
+    def _render(self, client_type):
+        handler = FavoritesHandler(
+            SimpleNamespace(convert_title=False, client_type=client_type),
+            None,
+            None,
+            None,
+            _GroupFakeFavorites(),
+            _FakeText(),
+            None,
+            None,
+        )
+        return asyncio.run(handler._render_groups(object()))
+
+    def test_html_labels_zero_as_ungrouped(self):
+        text = self._render("html")
+
+        self.assertIn("未分组收藏 [ID:0]", text)
+        self.assertIn("HTML 下 [ID:0] 是「未分组", text)
+        self.assertIn("[ID:4851501] 测试夹|limit=3", text)
+        # 重复文件夹只出现一次
+        self.assertEqual(text.count("4851501"), 1)
+
+    def test_api_labels_zero_as_all(self):
+        text = self._render("api")
+
+        self.assertIn("全部收藏 [ID:0]", text)
+        self.assertIn("API 下 [ID:0] 是「全部收藏」", text)
+
+
 if __name__ == "__main__":
     unittest.main()

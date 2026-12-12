@@ -111,6 +111,41 @@ class FavoritesService:
         album = await self._call(client, 'get_album_detail', album_id)
         return bool(getattr(album, 'is_favorite', False)), album
 
+    async def group_summary(self, client, folder_id, title, limit=5):
+        """渲染一个收藏分组的摘要：总数 + 前 N 本 + 剩余提示。
+
+        `folder_id='0'` 的语义按客户端区分：HTML 是「未分组」，
+        API 是「全部」，由调用方传入对应标题。
+        """
+        page = await self._call(
+            client,
+            'favorite_folder',
+            1,
+            folder_id=folder_id,
+            username=self._username(),
+        )
+        try:
+            total = int(getattr(page, 'total', 0) or 0)
+        except (TypeError, ValueError):
+            total = 0
+        items = list(page.iter_id_title_tag())
+        if not items:
+            return f"📁 {title}（共{total}本）：空"
+
+        results = []
+        for i, (aid, item_title, tags) in enumerate(items[:limit]):
+            item_title = self.text.safe_text(item_title, self.settings.convert_title)
+            tags = [self.text.safe_text(t, self.settings.convert_tags) for t in tags]
+            safe_tags = tags[:3]
+            tag_str = f" [{', '.join(safe_tags)}]" if safe_tags else ""
+            results.append(f"  {i + 1}. [JM{aid}] {item_title}{tag_str}")
+
+        body = f"📁 {title}（共{total}本）\n" + "\n".join(results)
+        shown = len(results)
+        if total > shown:
+            body += f"\n  …还有 {total - shown} 本，/jmfav {folder_id} 查看"
+        return body
+
     async def render_favorites(self, client, folder_id='0', title='⭐ 当前收藏', limit=10):
         """渲染收藏夹内容，操作后自动调用"""
         page = await self._call(

@@ -259,7 +259,12 @@ class FavoritesHandler:
                 yield self.messaging.plain(event,
                     f"✅ 已把 JM{move_album_id} 移动到收藏夹 [ID:{folder_id}]"
                 )
-                yield self.messaging.plain(event, await self._render_folders(client))
+                # 需求：移动后直接展示目标文件夹里有什么
+                yield self.messaging.plain(event,
+                    await self.favorites.render_favorites(
+                        client, folder_id, f"⭐ 收藏夹 [ID:{folder_id}]", 20
+                    )
+                )
                 return
 
             # /jmfav add <id> — 添加收藏（仅API客户端支持）
@@ -305,23 +310,76 @@ class FavoritesHandler:
                     logger.warning(f"刷新收藏夹失败: {list_err}")
                 return
 
-            # /jmfav <folder_id> — 查看指定文件夹内容
+            # /jmfav <folder_id> — 查看指定文件夹内容（0 按客户端语义标注）
             if len(args) >= 2 and args[1].isdigit():
                 folder_id = args[1]
+                title = f"⭐ 收藏夹 [ID:{folder_id}]"
+                note = ""
+                if folder_id == "0":
+                    title = f"⭐ {self._zero_folder_label()}"
+                    note = self._zero_folder_note()
                 yield self.messaging.plain(event, f"⭐ 获取收藏夹 [ID:{folder_id}] 的内容...")
                 yield self.messaging.plain(event,
                     await self.favorites.render_favorites(
-                        client, folder_id, f"⭐ 收藏夹 [ID:{folder_id}]", 20
+                        client, folder_id, title, 20
                     )
                 )
+                if note:
+                    yield self.messaging.plain(event, note)
                 return
 
-            # /jmfav — 列出收藏夹文件夹
+            # /jmfav — 按来源分组列出全部收藏（ID:0 + 各文件夹）
             yield self.messaging.plain(event, "⭐ 获取我的收藏夹列表...")
-            yield self.messaging.plain(event, await self._render_folders(client))
+            yield self.messaging.plain(event, await self._render_groups(client))
 
         except Exception as e:
             yield self.messaging.plain(event, self.client.handle_exception(e, "收藏夹操作"))
+
+    def _zero_folder_label(self):
+        """ID:0 的客户端语义：HTML=未分组，API=全部。"""
+        if str(getattr(self.settings, "client_type", "api")).lower() == "api":
+            return "全部收藏 [ID:0]"
+        return "未分组收藏 [ID:0]"
+
+    def _zero_folder_note(self):
+        if str(getattr(self.settings, "client_type", "api")).lower() == "api":
+            return (
+                "💡 API 下 [ID:0] 是「全部收藏」，文件夹内容是其子集，"
+                "分组列表会有重叠；未分组无法单独筛选。"
+            )
+        return "💡 HTML 下 [ID:0] 是「未分组（默认夹）」，与文件夹内容不重叠。"
+
+    async def _render_groups(self, client):
+        """按来源分组展示全部收藏：ID:0 分组 + 每个自定义文件夹。"""
+        page = await self.favorites.fetch_folder(client, 1, "0")
+        folders = []
+        seen = set()
+        for fid, fname in page.iter_folder_id_name():
+            fid = str(fid)
+            if fid == "0" or fid in seen:
+                continue
+            seen.add(fid)
+            folders.append((fid, fname))
+
+        blocks = [
+            await self.favorites.group_summary(
+                client, "0", self._zero_folder_label(), 5
+            )
+        ]
+        for fid, fname in folders[:8]:
+            name = self.text.safe_text(fname, self.settings.convert_title)
+            blocks.append(
+                await self.favorites.group_summary(
+                    client, fid, f"[ID:{fid}] {name}", 3
+                )
+            )
+        if len(folders) > 8:
+            blocks.append(f"  …还有 {len(folders) - 8} 个文件夹")
+
+        reply = "⭐ 我的收藏夹（按来源分组）\n\n" + "\n\n".join(blocks)
+        reply += "\n\n" + self._zero_folder_note()
+        reply += "\n💡 /jmfav <文件夹id> 查看完整列表（每页 20 本）"
+        return reply
 
     async def _render_folders(self, client):
         """渲染收藏夹文件夹列表；没有文件夹时回退显示「全部」收藏。"""

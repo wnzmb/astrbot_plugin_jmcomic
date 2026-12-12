@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.34-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.35-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -187,8 +187,8 @@
 |---|---|---|
 | `/jmcheckin` | `/jmcheckin` | 每日签到领金币经验 |
 | `/jmme` | `/jmme` | 用户信息面板 |
-| `/jmfav` | `/jmfav` | 收藏夹文件夹列表 |
-| `/jmfav` | `/jmfav <文件夹id>` | 查看指定收藏夹内容；`/jmfav 0` 查看全部收藏 |
+| `/jmfav` | `/jmfav` | 按来源分组显示全部收藏：`[ID:0]` + 各文件夹，每组显示总数与前几本 |
+| `/jmfav` | `/jmfav <文件夹id>` | 查看指定收藏夹完整内容；`/jmfav 0` 在 HTML 下为「未分组」、API 下为「全部收藏」 |
 | `/jmfav` | `/jmfav add <漫画id>` | 添加收藏（先检查是否已收藏，避免反向操作） |
 | `/jmfav` | `/jmfav del <漫画id>` | 移除收藏（先检查是否已收藏） |
 | `/jmfav` | `/jmfav mk <名称>` | 新建收藏夹（jmcomic 2.7.15+） |
