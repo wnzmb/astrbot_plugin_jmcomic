@@ -1,6 +1,5 @@
 """收藏夹增删查与 CSV 导出确认。"""
 
-import math
 import re
 import time
 
@@ -43,6 +42,8 @@ class FavoritesHandler:
         folder_name = ""
         folder_id = ""
         move_album_id = ""
+        list_fid = ""
+        list_page = 1
         if operation in ("add", "del"):
             if len(args) != 3:
                 yield self.messaging.plain(event,
@@ -145,40 +146,38 @@ class FavoritesHandler:
                 yield item
             return
         elif operation == "list":
-            if len(args) > 3:
-                yield self.messaging.plain(event, "用法：/jmfav list [页码]")
+            if len(args) not in (3, 4):
+                yield self.messaging.plain(event,
+                    "用法：/jmfav list <文件夹id> [页码]\n"
+                    "文件夹id 填数字；0 = 未分组"
+                )
                 return
-            page = 1
-            if len(args) == 3:
-                if not args[2].isdigit() or int(args[2]) <= 0:
+            token = args[2]
+            if not re.fullmatch(r"\d+", token):
+                yield self.messaging.plain(event,
+                    f"❌ 文件夹ID必须是数字：{token}（0 = 未分组）"
+                )
+                return
+            list_fid = str(int(token))
+            if len(args) == 4:
+                if not args[3].isdigit() or int(args[3]) <= 0:
                     yield self.messaging.plain(event, "❌ 页码必须是大于 0 的整数")
                     return
-                page = int(args[2])
-            try:
-                client = await self.client.get_client_async()
-                yield self.messaging.plain(
-                    event, await self._render_folder_list_page(client, page)
-                )
-            except Exception as e:
-                yield self.messaging.plain(
-                    event, self.client.handle_exception(e, "读取收藏夹列表")
-                )
+                list_page = int(args[3])
+        elif len(args) >= 2 and args[1].isdigit():
+            yield self.messaging.plain(event,
+                "查看文件夹内容请用 /jmfav list <文件夹id> [页码]\n"
+                "例如：/jmfav list 0 1（0 = 未分组）"
+            )
             return
         elif len(args) >= 2:
-            if len(args) > 2:
-                yield self.messaging.plain(event, "用法：/jmfav [文件夹id]\n文件夹ID只能填一个")
-                return
-            folder_token = args[1]
-            if not re.fullmatch(r"\d+", folder_token):
-                yield self.messaging.plain(event,
-                    f"❌ 无法识别的收藏夹参数：{folder_token}\n"
-                    "用法：/jmfav | /jmfav <文件夹id> | /jmfav add <漫画id> | "
-                    "/jmfav del <漫画id> | /jmfav export [文件夹id]"
-                )
-                return
-            if int(folder_token) < 0:
-                yield self.messaging.plain(event, "❌ 文件夹ID不能是负数")
-                return
+            yield self.messaging.plain(event,
+                f"❌ 无法识别的收藏夹参数：{args[1]}\n"
+                "用法：/jmfav | /jmfav list <文件夹id> [页码] | "
+                "/jmfav add/del <漫画id> | /jmfav mk/rename/rm/mv ... | "
+                "/jmfav export [文件夹id]"
+            )
+            return
 
         if operation == "rm":
             confirm_timeout = max(
@@ -210,6 +209,36 @@ class FavoritesHandler:
 
             if not username:
                 yield self.messaging.plain(event, "⚠️ 未配置登录账号，无法使用收藏夹功能")
+                return
+
+            # /jmfav list <文件夹id> [页码] — 查看某个夹/未分组的收藏
+            if operation == "list":
+                if list_fid != "0":
+                    folders = await self._folder_list_items(client)
+                    if list_fid not in {fid for fid, _name in folders}:
+                        yield self.messaging.plain(event,
+                            f"❌ 找不到收藏夹 [ID:{list_fid}]，"
+                            "/jmfav 查看现有夹"
+                        )
+                        return
+                    fname = next(
+                        (n for fid, n in folders if fid == list_fid), ""
+                    )
+                    fname = self.text.safe_text(
+                        fname, self.settings.convert_title
+                    )
+                    title = f"⭐ 收藏夹 [ID:{list_fid}] {fname}".rstrip()
+                else:
+                    title = "⭐ 未分组收藏 [ID:0]"
+                yield self.messaging.plain(event,
+                    await self.favorites.render_favorites(
+                        client,
+                        list_fid,
+                        title,
+                        self.favorites.PAGE_SIZE,
+                        page=list_page,
+                    )
+                )
                 return
 
             # /jmfav mk / rename / rm / mv — jmcomic 2.7.15 收藏夹管理
@@ -335,52 +364,11 @@ class FavoritesHandler:
                 yield self.messaging.plain(event, message)
                 return
 
-            # /jmfav <folder_id> [页码] — 查看指定文件夹内容（0 按客户端语义标注）
-            if len(args) >= 2 and args[1].isdigit():
-                if len(args) > 3:
-                    yield self.messaging.plain(event, "用法：/jmfav <文件夹id> [页码]")
-                    return
-                folder_id = args[1]
-                page = 1
-                if len(args) == 3:
-                    if not args[2].isdigit() or int(args[2]) <= 0:
-                        yield self.messaging.plain(event, "❌ 页码必须是大于 0 的整数")
-                        return
-                    page = int(args[2])
-                title = f"⭐ 收藏夹 [ID:{folder_id}]"
-                note = ""
-                if folder_id == "0":
-                    title = f"⭐ {self._zero_folder_label()}"
-                    note = self._zero_folder_note()
-                yield self.messaging.plain(event, f"⭐ 获取收藏夹 [ID:{folder_id}] 的内容...")
-                reply = await self.favorites.render_favorites(
-                    client, folder_id, title, 20, page=page
-                )
-                if note:
-                    reply += "\n\n" + note
-                yield self.messaging.plain(event, reply)
-                return
-
-            # /jmfav — 按来源分组列出全部收藏（ID:0 + 各文件夹）
-            yield self.messaging.plain(event, "⭐ 获取我的收藏夹列表...")
-            yield self.messaging.plain(event, await self._render_groups(client))
+            # /jmfav — 一次列出全部文件夹（上游最多 10 个，无需分页）
+            yield self.messaging.plain(event, await self._render_folders(client))
 
         except Exception as e:
             yield self.messaging.plain(event, self.client.handle_exception(e, "收藏夹操作"))
-
-    def _zero_folder_label(self):
-        """ID:0 的客户端语义：HTML=未分组，API=全部。"""
-        if str(getattr(self.settings, "client_type", "api")).lower() == "api":
-            return "全部收藏 [ID:0]"
-        return "未分组收藏 [ID:0]"
-
-    def _zero_folder_note(self):
-        if str(getattr(self.settings, "client_type", "api")).lower() == "api":
-            return (
-                "💡 API 下 [ID:0] 是「全部收藏」，文件夹内容是其子集，"
-                "分组列表会有重叠；未分组无法单独筛选。"
-            )
-        return "💡 HTML 下 [ID:0] 是「未分组（默认夹）」，与文件夹内容不重叠。"
 
     async def _folder_list_items(self, client):
         """读取并去重收藏夹列表；过滤 fid=0 占位项。"""
@@ -438,80 +426,21 @@ class FavoritesHandler:
             )
         return ""
 
-    async def _render_groups(self, client):
-        """按来源分组展示全部收藏：ID:0 分组 + 每个自定义文件夹。"""
-        folders = await self._folder_list_items(client)
-
-        blocks = [
-            await self.favorites.group_summary(
-                client, "0", self._zero_folder_label(), 5
-            )
-        ]
-        for fid, fname in folders[:8]:
-            name = self.text.safe_text(fname, self.settings.convert_title)
-            blocks.append(
-                await self.favorites.group_summary(
-                    client, fid, f"[ID:{fid}] {name}", 3
-                )
-            )
-        if len(folders) > 8:
-            blocks.append(
-                f"  …还有 {len(folders) - 8} 个文件夹，"
-                "/jmfav list 查看全部"
-            )
-
-        reply = "⭐ 我的收藏夹（按来源分组）\n\n" + "\n\n".join(blocks)
-        reply += "\n\n" + self._zero_folder_note()
-        reply += "\n💡 /jmfav <文件夹id> [页码] 查看完整列表（每页 20 本）"
-        return reply
-
-    async def _render_folder_list_page(self, client, page=1, per_page=10):
-        """分页渲染文件夹列表（只列名称，不拉每个夹的内容）。"""
-        page = max(1, int(page or 1))
-        folders = await self._folder_list_items(client)
-        if not folders:
-            return "⭐ 暂无自定义收藏夹；用 /jmfav mk <名称> 新建"
-        total_pages = max(1, math.ceil(len(folders) / per_page))
-        if page > total_pages:
-            return (
-                f"⭐ 收藏夹列表：第{page}页没有更多了"
-                f"（共{len(folders)}个，最多{total_pages}页）"
-            )
-        start = (page - 1) * per_page
-        chunk = folders[start:start + per_page]
-        lines = []
-        for fid, fname in chunk:
-            fname_cn = self.text.safe_text(fname, self.settings.convert_title)
-            lines.append(f"  📁 [ID:{fid}] {fname_cn}")
-        reply = (
-            f"⭐ 我的收藏夹文件夹（共{len(folders)}个，"
-            f"第{page}/{total_pages}页）：\n\n" + "\n".join(lines)
-        )
-        if page < total_pages:
-            reply += f"\n\n下一页：/jmfav list {page + 1}"
-        reply += "\n\n💡 /jmfav <文件夹id> [页码] 查看内容"
-        return reply
-
     async def _render_folders(self, client):
-        """渲染收藏夹文件夹列表；没有文件夹时回退显示「全部」收藏。"""
+        """一次列出全部文件夹；上游最多 10 个，不做分页。"""
         folders = await self._folder_list_items(client)
-        if not folders:
-            return await self.favorites.render_favorites(
-                client, '0', "⭐ 我的收藏", 20
-            )
-        folder_lines = []
-        for fid, fname in folders:
-            fname_cn = self.text.safe_text(fname, self.settings.convert_title)
-            folder_lines.append(f"  📁 [ID:{fid}] {fname_cn}")
-        zero_hint = (
-            "查看全部收藏"
-            if str(getattr(self.settings, "client_type", "api")).lower() == "api"
-            else "查看未分组"
-        )
-        reply = "⭐ 我的收藏夹文件夹：\n\n" + "\n".join(folder_lines)
+        if folders:
+            lines = []
+            for fid, fname in folders:
+                fname_cn = self.text.safe_text(
+                    fname, self.settings.convert_title
+                )
+                lines.append(f"  📁 [ID:{fid}] {fname_cn}")
+            reply = "⭐ 我的收藏夹文件夹：\n\n" + "\n".join(lines)
+        else:
+            reply = "⭐ 我的收藏夹文件夹：\n\n  （暂无自定义收藏夹）"
         reply += (
-            f"\n\n💡 /jmfav <文件夹id> 查看内容，/jmfav 0 {zero_hint}"
-            "\n   /jmfav list [页码] 查看全部文件夹"
+            "\n\n💡 /jmfav list <文件夹id> [页码] 查看内容（0 = 未分组）"
             "\n   /jmfav mk <名称> 新建，/jmfav rename <id> <新名称> 重命名"
             "\n   /jmfav rm <id> 删除空收藏夹，/jmfav mv <漫画id> <文件夹id> 移动"
         )

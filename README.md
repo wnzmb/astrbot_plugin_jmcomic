@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.36-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.37-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -187,9 +187,8 @@
 |---|---|---|
 | `/jmcheckin` | `/jmcheckin` | 每日签到领金币经验 |
 | `/jmme` | `/jmme` | 用户信息面板 |
-| `/jmfav` | `/jmfav` | 按来源分组显示全部收藏：`[ID:0]` + 各文件夹，每组显示总数与前几本 |
-| `/jmfav` | `/jmfav <文件夹id> [页码]` | 查看指定收藏夹内容（每页 20 本）；`0` 在 HTML 下为「未分组」、API 下为「全部收藏」 |
-| `/jmfav` | `/jmfav list [页码]` | 分页查看全部收藏夹（每页 10 个）；夹很多时用这个 |
+| `/jmfav` | `/jmfav` | 列出全部收藏夹（FID + 名字），末尾附命令提示 |
+| `/jmfav` | `/jmfav list <文件夹id> [页码]` | 查看指定收藏夹内容（每页 20 本）；`0` = 未分组（HTML 原生过滤，API 本地差集） |
 | `/jmfav` | `/jmfav add <漫画id>` | 添加收藏（先检查是否已收藏，避免反向操作） |
 | `/jmfav` | `/jmfav del <漫画id>` | 移除收藏（先检查是否已收藏） |
 | `/jmfav` | `/jmfav mk <名称>` | 新建收藏夹（jmcomic 2.7.15+） |

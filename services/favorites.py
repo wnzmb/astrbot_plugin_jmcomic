@@ -3,22 +3,32 @@
 import asyncio
 import csv
 import math
+import time
 
 from astrbot.api import logger
 import astrbot.api.message_components as Comp
 
 
 class FavoritesService:
+    # 上游收藏夹固定每页 20 条（JmModuleConfig.PAGE_SIZE_FAVORITE）
+    PAGE_SIZE = 20
+    UNGROUPED_CACHE_TTL = 60
+
     def __init__(self, settings, client, text, messaging, quota):
         self.settings = settings
         self.client = client
         self.text = text
         self.messaging = messaging
         self.quota = quota
+        # API 未分组差集结果：(时间戳, [(aid, title, tags)])
+        self._ungrouped_cache = None
 
-    @staticmethod
-    def clear_client_cache(client):
-        """收藏状态是 toggle 接口，操作前后必须清缓存，避免 is_favorite 读到旧值"""
+    def clear_client_cache(self, client):
+        """收藏状态是 toggle 接口，写操作后必须清缓存。
+
+        同时清掉 API 未分组差集缓存，避免移动/增删后 60 秒内看到旧分组。
+        """
+        self._ungrouped_cache = None
         try:
             cache = client.get_cache_dict()
             if cache:
@@ -111,59 +121,156 @@ class FavoritesService:
         album = await self._call(client, 'get_album_detail', album_id)
         return bool(getattr(album, 'is_favorite', False)), album
 
-    async def group_summary(self, client, folder_id, title, limit=5):
-        """渲染一个收藏分组的摘要：总数 + 前 N 本 + 剩余提示。
+    def _client_kind(self):
+        return str(getattr(self.settings, "client_type", "api") or "api").lower()
 
-        `folder_id='0'` 的语义按客户端区分：HTML 是「未分组」，
-        API 是「全部」，由调用方传入对应标题。
+    def _is_api(self):
+        return self._client_kind() == "api"
+
+    @staticmethod
+    def collect_items(client, folder_id, username=''):
+        """同步翻完一个收藏分组的全部分页，返回 [(aid, title, tags)]。"""
+        items = []
+        seen = set()
+        for page in client.favorite_folder_gen(
+            folder_id=folder_id, username=username
+        ):
+            for aid, item_title, tags in page.iter_id_title_tag():
+                aid = str(aid)
+                if aid in seen:
+                    continue
+                seen.add(aid)
+                items.append((aid, item_title, list(tags or [])))
+        return items
+
+    async def _collect_items_async(self, client, folder_id):
+        """带鉴权重试的全量收集，返回 (可能已刷新的 client, items)。"""
+        last_exc = None
+        for attempt in range(3):
+            try:
+                items = await asyncio.to_thread(
+                    self.collect_items, client, folder_id, self._username()
+                )
+                return client, items
+            except Exception as e:
+                last_exc = e
+                if not self.client.is_auth_error(e):
+                    raise
+                if attempt == 0:
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                elif await asyncio.to_thread(self.client.failover_domain):
+                    client = await asyncio.to_thread(self.client.refresh_client)
+                else:
+                    raise
+        raise last_exc
+
+    async def folder_ids(self, client):
+        """当前真实文件夹 FID 列表（去重、过滤 0）。"""
+        page = await self.fetch_folder(client, 1, "0")
+        fids = []
+        seen = set()
+        for fid, _name in page.iter_folder_id_name():
+            fid = str(fid)
+            if fid == "0" or fid in seen:
+                continue
+            seen.add(fid)
+            fids.append(fid)
+        return fids
+
+    async def ungrouped_items(self, client):
+        """API 未分组 = 全部收藏 − 各文件夹内容；结果缓存 60 秒。
+
+        API 的 folder_id=0 返回全部，无法直接筛未分组，只能差集。全部与
+        每个夹都必须翻完页，否则夹内 >20 本时会漏算。
         """
-        page = await self._call(
-            client,
-            'favorite_folder',
-            1,
-            folder_id=folder_id,
-            username=self._username(),
-        )
-        try:
-            total = int(getattr(page, 'total', 0) or 0)
-        except (TypeError, ValueError):
-            total = 0
-        items = list(page.iter_id_title_tag())
-        if not items:
-            return f"📁 {title}（共{total}本）：空"
+        now = time.monotonic()
+        if (
+            self._ungrouped_cache is not None
+            and now - self._ungrouped_cache[0] <= self.UNGROUPED_CACHE_TTL
+        ):
+            return self._ungrouped_cache[1]
 
-        results = []
-        for i, (aid, item_title, tags) in enumerate(items[:limit]):
-            item_title = self.text.safe_text(item_title, self.settings.convert_title)
-            tags = [self.text.safe_text(t, self.settings.convert_tags) for t in tags]
+        client, all_items = await self._collect_items_async(client, "0")
+        fids = await self.folder_ids(client)
+        grouped = set()
+        for fid in fids:
+            client, items = await self._collect_items_async(client, fid)
+            grouped.update(str(aid) for aid, _t, _tags in items)
+        ungrouped = [
+            item for item in all_items if str(item[0]) not in grouped
+        ]
+        self._ungrouped_cache = (now, ungrouped)
+        return ungrouped
+
+    def _format_items(self, items, start=0):
+        lines = []
+        for offset, (aid, item_title, tags) in enumerate(items):
+            item_title = self.text.safe_text(
+                item_title, self.settings.convert_title
+            )
+            tags = [
+                self.text.safe_text(t, self.settings.convert_tags) for t in tags
+            ]
             safe_tags = tags[:3]
             tag_str = f" [{', '.join(safe_tags)}]" if safe_tags else ""
-            results.append(f"  {i + 1}. [JM{aid}] {item_title}{tag_str}")
+            lines.append(
+                f"{start + offset + 1}. [JM{aid}] {item_title}{tag_str}"
+            )
+        return lines
 
-        body = f"📁 {title}（共{total}本）\n" + "\n".join(results)
-        shown = len(results)
-        if total > shown:
-            body += f"\n  …还有 {total - shown} 本，/jmfav {folder_id} 查看"
-        return body
+    async def _render_ungrouped_api(self, client, title, page):
+        items = await self.ungrouped_items(client)
+        total = len(items)
+        total_pages = max(1, math.ceil(total / self.PAGE_SIZE)) if total else 1
+        if page > total_pages:
+            return (
+                f"{title}：第{page}页没有更多了"
+                f"（共{total}本，最多{total_pages}页）"
+            )
+        if not items:
+            return f"{title}：空"
+        start = (page - 1) * self.PAGE_SIZE
+        chunk = items[start:start + self.PAGE_SIZE]
+        reply = (
+            f"{title}（共{total}本，第{page}/{total_pages}页）：\n\n"
+            + "\n".join(self._format_items(chunk, start))
+        )
+        if page < total_pages:
+            reply += f"\n\n下一页：/jmfav list 0 {page + 1}"
+        reply += "\n\n/jmv <id> 查详情，/jm <id> 下载"
+        return reply
 
     async def render_favorites(self, client, folder_id='0', title='⭐ 当前收藏',
-                               limit=10, page=1):
-        """渲染收藏夹内容；page 为 1 起的页码，limit 为每页条数。"""
+                               limit=PAGE_SIZE, page=1):
+        """渲染收藏夹内容；page 从 1 起，每页固定 20 本（上游页大小）。"""
         page = max(1, int(page or 1))
-        limit = max(1, int(limit or 10))
-        page_obj = await self._call(
-            client,
-            'favorite_folder',
-            page,
-            folder_id=folder_id,
-            username=self._username(),
-        )
+        folder_id = str(folder_id)
+        if self._is_api() and folder_id == "0":
+            return await self._render_ungrouped_api(client, title, page)
+
+        page_obj = await self.fetch_folder(client, page, folder_id)
         try:
             total = int(getattr(page_obj, 'total', 0) or 0)
         except (TypeError, ValueError):
             total = 0
         items = list(page_obj.iter_id_title_tag())
-        total_pages = max(1, math.ceil(total / limit)) if total else 1
+
+        # HTML 的 folder=0 页面 total 仍是「全部收藏」数，与未分组内容不符；
+        # 该场景不展示总数/总页数，用「本页是否满 20 本」推断下一页。
+        if not self._is_api() and folder_id == "0":
+            if not items:
+                if page > 1:
+                    return f"{title}：第{page}页没有更多了"
+                return f"{title}：空"
+            start = (page - 1) * self.PAGE_SIZE
+            lines = self._format_items(items[:self.PAGE_SIZE], start)
+            reply = f"{title}（本页 {len(lines)} 本）：\n\n" + "\n".join(lines)
+            if len(items) >= self.PAGE_SIZE:
+                reply += f"\n\n下一页：/jmfav list 0 {page + 1}"
+            reply += "\n\n/jmv <id> 查详情，/jm <id> 下载"
+            return reply
+
+        total_pages = max(1, math.ceil(total / self.PAGE_SIZE)) if total else 1
         if page > total_pages:
             return (
                 f"{title}：第{page}页没有更多了"
@@ -172,21 +279,14 @@ class FavoritesService:
         if not items:
             return f"{title}：空"
 
-        results = []
-        for i, (aid, item_title, tags) in enumerate(items[:limit]):
-            item_title = self.text.safe_text(item_title, self.settings.convert_title)
-            tags = [self.text.safe_text(t, self.settings.convert_tags) for t in tags]
-            safe_tags = tags[:3]
-            tag_str = f" [{', '.join(safe_tags)}]" if safe_tags else ""
-            global_index = (page - 1) * limit + i + 1
-            results.append(f"{global_index}. [JM{aid}] {item_title}{tag_str}")
-
+        start = (page - 1) * self.PAGE_SIZE
+        chunk = items[:self.PAGE_SIZE]
         reply = (
             f"{title}（共{total}本，第{page}/{total_pages}页）：\n\n"
-            + "\n".join(results)
+            + "\n".join(self._format_items(chunk, start))
         )
         if page < total_pages:
-            reply += f"\n\n下一页：/jmfav {folder_id} {page + 1}"
+            reply += f"\n\n下一页：/jmfav list {folder_id} {page + 1}"
         reply += "\n\n/jmv <id> 查详情，/jm <id> 下载"
         return reply
 

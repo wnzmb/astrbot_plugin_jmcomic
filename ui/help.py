@@ -27,7 +27,7 @@ def build_help_text(settings, quota):
     max_batch_hint = f"（每批最多 {max_batch} 个目标）" if max_batch > 0 else ""
 
     return (
-        "📖 漫画站插件 帮助 v0.7.36\n"
+        "📖 漫画站插件 帮助 v0.7.37\n"
         "━━━━━━━━━━━━━━━\n"
         "🔍 搜索：\n"
         "  /jms 关键词 [页码] [排序]   全站搜索\n"
@@ -67,9 +67,8 @@ def build_help_text(settings, quota):
         "⭐ 账号（仅号主）：\n"
         "  /jmcheckin                  每日签到领金币经验\n"
         "  /jmme                       用户信息面板(签到/收藏/进度)\n"
-        "  /jmfav                      收藏夹分组列表（全部+各夹）\n"
-        "  /jmfav <文件夹id> [页码]    查看收藏（0=未分组/全部，每页20本）\n"
-        "  /jmfav list [页码]          分页查看全部收藏夹（每页10个）\n"
+        "  /jmfav                      列出全部收藏夹（FID+名字）\n"
+        "  /jmfav list <id> [页码]     查看收藏（0=未分组，每页20本）\n"
         "  /jmfav add <漫画id>         添加收藏\n"
         "  /jmfav del <漫画id>         移除收藏\n"
         "  /jmfav mk <名称>            新建收藏夹\n"
