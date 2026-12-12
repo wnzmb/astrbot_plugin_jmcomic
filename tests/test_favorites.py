@@ -203,6 +203,31 @@ class HtmlUngroupedRenderTest(unittest.TestCase):
         self.assertIn("本页 15 本", second)
         self.assertNotIn("下一页", second)
 
+    def test_page_beyond_all_favorites_upper_bound(self):
+        service = make_service("html")
+
+        text = asyncio.run(
+            service.render_favorites(
+                _HtmlUngroupedClient(), "0", "⭐ 未分组收藏 [ID:0]", 20, page=3
+            )
+        )
+
+        self.assertIn("第3页没有更多了", text)
+
+    def test_clamped_first_page_is_treated_as_end(self):
+        class ClampClient:
+            def favorite_folder(self, page, folder_id="0", username=""):
+                return _Page(21, [(str(i), f"书{i}", []) for i in range(1, 21)])
+
+        text = asyncio.run(
+            make_service("html").render_favorites(
+                ClampClient(), "0", "⭐ 未分组收藏 [ID:0]", 20, page=2
+            )
+        )
+
+        self.assertIn("第2页没有更多了", text)
+        self.assertNotIn("[JM1]", text)
+
 
 class _FolderPageClient:
     def __init__(self, total=25):
@@ -286,6 +311,9 @@ class _HandlerFavorites:
     def __init__(self, folders=None):
         self.folders = folders or [("0", "請選擇資料夾"), ("100", "甲")]
         self.calls = []
+        self.moves = []
+        self.added = []
+        self.is_fav = True
 
     async def fetch_folder(self, client, page=1, folder_id="0"):
         return _Page(0, [], self.folders)
@@ -296,10 +324,22 @@ class _HandlerFavorites:
         self.calls.append((folder_id, page, title))
         return "CONTENT"
 
+    async def favorite_state(self, client, album_id):
+        return self.is_fav, None
+
+    async def add_favorite(self, client, album_id, folder_id="0"):
+        self.added.append((album_id, folder_id))
+
+    def clear_client_cache(self, client):
+        pass
+
+    async def move_album_to_folder(self, client, album_id, folder_id):
+        self.moves.append((album_id, folder_id))
+
 
 class _ClientManager:
     async def get_client_async(self):
-        return object()
+        return SimpleNamespace(move_favorite_album=lambda *a, **k: None)
 
     def configured_username(self):
         return "user"
@@ -373,6 +413,26 @@ class HandlerDispatchTest(unittest.TestCase):
 
         self.assertIn("[ID:100] 甲", messages[-1])
         self.assertIn("/jmfav list <文件夹id>", messages[-1])
+
+    def test_mv_unknown_folder_rejected_locally(self):
+        favorites = _HandlerFavorites()
+        messages = asyncio.run(
+            _collect(make_handler(favorites), "/jmfav mv 1433948 999")
+        )
+
+        self.assertIn("找不到收藏夹 [ID:999]", messages[-1])
+        self.assertEqual(favorites.moves, [])
+
+    def test_add_tail_uses_ungrouped_title(self):
+        favorites = _HandlerFavorites()
+        favorites.is_fav = False
+        messages = asyncio.run(
+            _collect(make_handler(favorites), "/jmfav add 123")
+        )
+
+        self.assertIn("✅ 已收藏 JM123", messages[-1])
+        self.assertEqual(favorites.calls[-1][0], "0")
+        self.assertIn("未分组收藏 [ID:0]", favorites.calls[-1][2])
 
 
 class _ConflictFavorites(_HandlerFavorites):

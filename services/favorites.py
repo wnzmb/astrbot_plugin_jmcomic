@@ -258,6 +258,25 @@ class FavoritesService:
         # HTML 的 folder=0 页面 total 仍是「全部收藏」数，与未分组内容不符；
         # 该场景不展示总数/总页数，用「本页是否满 20 本」推断下一页。
         if not self._is_api() and folder_id == "0":
+            # HTML 的 total 是「全部收藏」数，只能当页数上界；超出上界直接拒绝，
+            # 避免上游把越界页 clamp 回第一页后重复展示。
+            total_pages_upper = (
+                max(1, math.ceil(total / self.PAGE_SIZE)) if total else 1
+            )
+            if total and page > total_pages_upper:
+                return (
+                    f"{title}：第{page}页没有更多了"
+                    f"（全部收藏共{total}本，最多{total_pages_upper}页）"
+                )
+            if page > 1 and items:
+                # 镜像站对越界页可能返回第一页内容（clamp）；首条/整页相同即判越界。
+                first_page = await self.fetch_folder(client, 1, folder_id)
+                first_ids = [
+                    str(aid) for aid, _title, _tags in first_page.iter_id_title_tag()
+                ]
+                page_ids = [str(aid) for aid, _title, _tags in items]
+                if first_ids and page_ids == first_ids:
+                    return f"{title}：第{page}页没有更多了"
             if not items:
                 if page > 1:
                     return f"{title}：第{page}页没有更多了"

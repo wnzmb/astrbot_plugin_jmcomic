@@ -8,6 +8,8 @@ from astrbot.api.event import AstrMessageEvent
 
 
 class FavoritesHandler:
+    UNGROUPED_TITLE = "⭐ 未分组收藏 [ID:0]"
+
     def __init__(self, settings, access, client, selection, favorites, text, state, messaging):
         self.settings = settings
         self.access = access
@@ -229,7 +231,7 @@ class FavoritesHandler:
                     )
                     title = f"⭐ 收藏夹 [ID:{list_fid}] {fname}".rstrip()
                 else:
-                    title = "⭐ 未分组收藏 [ID:0]"
+                    title = self.UNGROUPED_TITLE
                 yield self.messaging.plain(event,
                     await self.favorites.render_favorites(
                         client,
@@ -296,17 +298,23 @@ class FavoritesHandler:
                         "⚠️ 当前 jmcomic 版本不支持移动收藏，请升级到 2.7.15+"
                     )
                     return
+                folders = await self._folder_list_items(client)
+                folder_map = {fid: fname for fid, fname in folders}
+                if folder_id not in folder_map:
+                    yield self.messaging.plain(event,
+                        f"❌ 找不到收藏夹 [ID:{folder_id}]，/jmfav 查看现有夹"
+                    )
+                    return
+                folder_name = self.text.safe_text(
+                    folder_map[folder_id], self.settings.convert_title
+                )
+                folder_label = f"[ID:{folder_id}] {folder_name}".rstrip()
                 is_fav, _album = await self.favorites.favorite_state(client, move_album_id)
                 if not is_fav:
                     yield self.messaging.plain(event,
                         f"ℹ️ JM{move_album_id} 尚未收藏，请先 /jmfav add {move_album_id}"
                     )
                     return
-                folder_name = await self._folder_name(client, folder_id)
-                folder_label = (
-                    f"[ID:{folder_id}] {folder_name}"
-                    if folder_name else f"[ID:{folder_id}]"
-                )
                 await self.favorites.move_album_to_folder(
                     client, move_album_id, folder_id
                 )
@@ -335,7 +343,12 @@ class FavoritesHandler:
                     self.favorites.clear_client_cache(client)
                     message = f"✅ 已收藏 JM{album_id}"
                 try:
-                    message += "\n\n" + await self.favorites.render_favorites(client, '0')
+                    message += "\n\n" + await self.favorites.render_favorites(
+                        client,
+                        '0',
+                        self.UNGROUPED_TITLE,
+                        self.favorites.PAGE_SIZE,
+                    )
                 except Exception as list_err:
                     logger.warning(f"刷新收藏夹失败: {list_err}")
                 yield self.messaging.plain(event, message)
@@ -358,7 +371,12 @@ class FavoritesHandler:
                     self.favorites.clear_client_cache(client)
                     message = f"✅ 已移除收藏 JM{album_id}"
                 try:
-                    message += "\n\n" + await self.favorites.render_favorites(client, '0')
+                    message += "\n\n" + await self.favorites.render_favorites(
+                        client,
+                        '0',
+                        self.UNGROUPED_TITLE,
+                        self.favorites.PAGE_SIZE,
+                    )
                 except Exception as list_err:
                     logger.warning(f"刷新收藏夹失败: {list_err}")
                 yield self.messaging.plain(event, message)
@@ -382,19 +400,6 @@ class FavoritesHandler:
             seen.add(fid)
             folders.append((fid, fname))
         return folders
-
-    async def _folder_name(self, client, folder_id):
-        """按 FID 取夹名；取不到返回空串。"""
-        folder_id = str(folder_id)
-        try:
-            for fid, fname in await self._folder_list_items(client):
-                if fid == folder_id:
-                    return self.text.safe_text(
-                        fname, self.settings.convert_title
-                    )
-        except Exception as e:
-            logger.warning(f"读取收藏夹名称失败: {e}")
-        return ""
 
     async def _rename_conflict(self, client, folder_id, name):
         """本地校验改名：找不到、名称未变化、与其他夹同名。
