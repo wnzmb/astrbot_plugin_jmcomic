@@ -75,8 +75,7 @@ class MessagingService:
             return sub not in {"", "add"}
         return False
 
-    @staticmethod
-    def _looks_like_prompt(text):
+    def _looks_like_prompt(self, text):
         """错误/用法/确认/状态类提示一律文本，便于复制与排查。"""
         stripped = str(text or "").lstrip()
         if not stripped:
@@ -84,6 +83,25 @@ class MessagingService:
         if stripped.startswith(TEXT_PREFIXES):
             return True
         return "用法：" in stripped[:120]
+
+    def _info_carries_content(self, event, command, text):
+        """`jmfav add/del` 的 `ℹ️` 回执后面拼着整段收藏列表，属内容结果。
+
+        同一条命令第一次是 `✅ 已收藏`（图片），第二次是 `ℹ️ 已经在收藏夹里`
+        （原本是文本），形态不一致；这里让带列表的 `ℹ️` 也走图片。
+        单行 `ℹ️` 提示（如 `jmsub del` 未订阅）仍保持文本。
+        """
+        if command != "jmfav":
+            return False
+        if self._subcommand(event) not in {"add", "del"}:
+            return False
+        stripped = str(text or "").lstrip()
+        return stripped.startswith(("ℹ️", "ℹ")) and "\n" in str(text or "")
+
+    def _prompt_blocks_image(self, event, command, text):
+        if not self._looks_like_prompt(text):
+            return False
+        return not self._info_carries_content(event, command, text)
 
     def should_render_image(self, command, text):
         if not self.image_enabled() or not text:
@@ -131,7 +149,7 @@ class MessagingService:
         command = self.command_name(event)
         if (
             not self._force_text(event, command)
-            and not self._looks_like_prompt(text)
+            and not self._prompt_blocks_image(event, command, text)
             and (
                 self._force_image(event, command)
                 or self.should_render_image(command, text)

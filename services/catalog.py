@@ -425,6 +425,19 @@ class CatalogService:
                     page_count = 0
             if page_count <= 0 and allow_cache_pages:
                 page_count = len(self.cache.chapter_images(folder))
+            if page_count <= 0:
+                # BUG-046：本次拿不到可信页数（页段下载/部分失败）时，不能用
+                # 「删掉 page_count」表达「未知」——旧 metadata 里的服务端页数
+                # 依然可信，删掉会让 chapter_complete 把 10/44 的半成品判成完整。
+                # 只有旧值本身缺失时才保持未知。
+                try:
+                    previous_count = int(
+                        self.cache.read_metadata(folder).get("page_count") or 0
+                    )
+                except (TypeError, ValueError):
+                    previous_count = 0
+                if previous_count > 0:
+                    page_count = previous_count
             raw_chapter_title = str(getattr(photo, "name", "") or "")
             chapter_data = {
                 "schema": 1,
@@ -448,9 +461,8 @@ class CatalogService:
                 item["title_display"] = chapter_title
                 if page_count > 0:
                     item["page_count"] = page_count
-                else:
-                    # 页数不可信时移除旧值，避免继续污染展示与完整性判断
-                    item.pop("page_count", None)
+                # 页数未知时保留 item 里原有的 page_count（来自 existing_chapters），
+                # 不再 pop：删掉已知的服务端页数会让完整性判断失真（BUG-046）。
                 album_items_changed = True
                 break
 

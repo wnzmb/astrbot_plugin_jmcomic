@@ -89,15 +89,40 @@ class MessagingImageTest(unittest.TestCase):
         self.assertEqual(result[0], "plain")
         self.assertEqual(renderer.calls, [])
 
-    def test_favorite_add_and_del_render_image(self):
+    def test_favorite_add_already_favorited_renders_image(self):
+        """`ℹ️ 已经在收藏夹里` 同样带收藏列表，应与 `✅` 分支一致转图。"""
         service, renderer = make_service()
-        for command, text in (
-            ("/jmfav add 123", "✅ 已收藏 JM123\n\n⭐ 未分组收藏 [ID:0]"),
-            ("/jmfav del 123", "✅ 已移除收藏 JM123\n\n⭐ 未分组收藏 [ID:0]"),
-        ):
-            result = service.plain(FakeEvent(command), text)
-            self.assertEqual(result[0], "chain")
-        self.assertEqual(len(renderer.calls), 2)
+        text = "ℹ️ JM123 已经在收藏夹里了\n\n⭐ 未分组收藏 [ID:0]（本页 5 本）"
+        result = service.plain(FakeEvent("/jmfav add 123"), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_favorite_del_not_favorited_renders_image(self):
+        service, renderer = make_service()
+        text = "ℹ️ JM123 本来就不在收藏夹里，无需移除\n\n⭐ 未分组收藏 [ID:0]"
+        result = service.plain(FakeEvent("/jmfav del 123"), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_favorite_add_single_line_info_stays_text(self):
+        """列表刷新失败只剩单行 `ℹ️` 时仍是文本，不把一句提示画成图。"""
+        service, renderer = make_service()
+        result = service.plain(
+            FakeEvent("/jmfav add 123"), "ℹ️ JM123 已经在收藏夹里了"
+        )
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_favorite_rename_info_stays_text(self):
+        service, renderer = make_service()
+        text = "ℹ️ 收藏夹 [ID:1] 名称未变化\n\n⭐ 我的收藏夹文件夹：\n  📁 [ID:1] 测试夹"
+        result = service.plain(FakeEvent("/jmfav rename 1 测试夹"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
 
     def test_favorite_add_invalid_id_stays_text(self):
         service, renderer = make_service()

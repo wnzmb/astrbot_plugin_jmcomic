@@ -156,7 +156,8 @@ class MetadataPageCountTest(unittest.TestCase):
             photo._page_count_from_cache = True
         return photo
 
-    def test_partial_download_does_not_overwrite_page_count(self):
+    def test_partial_download_keeps_previous_server_page_count(self):
+        """BUG-046：页段下载不能把旧缓存里正确的服务端页数删掉。"""
         cache = FakeMetaCache()
         cache.image_count = 48
         album_dir = Path("/fake/album")
@@ -172,8 +173,21 @@ class MetadataPageCountTest(unittest.TestCase):
 
         chapter = cache.read_metadata(album_dir / "1")
         album = cache.read_metadata(album_dir)
-        self.assertNotIn("page_count", chapter)
-        self.assertNotIn("page_count", album["chapters"][0])
+        self.assertEqual(chapter["page_count"], 1390)
+        self.assertEqual(album["chapters"][0]["page_count"], 1390)
+
+    def test_partial_download_without_previous_count_stays_unknown(self):
+        """旧 metadata 本身没有页数时，仍然保持未知，不凭空写值。"""
+        cache = FakeMetaCache()
+        cache.image_count = 10
+        album_dir = Path("/fake/album")
+
+        self._service(cache).save_target_metadata(
+            None, "43164", [self._photo()], album_dir,
+            selected_photos=[self._photo()], allow_cache_pages=False,
+        )
+
+        self.assertNotIn("page_count", cache.read_metadata(album_dir / "1"))
 
     def test_server_page_count_is_kept(self):
         cache = FakeMetaCache()

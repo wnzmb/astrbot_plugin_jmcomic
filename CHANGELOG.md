@@ -1,5 +1,23 @@
 # 更新日志
 
+## v0.7.48 - 2026-12-14
+
+### 🐛 修复
+- **BUG-046（P1，v0.7.42 引入的回归）**：页段下载/部分失败时 `save_target_metadata` 用「移除 `page_count`」表达「页数未知」，把旧 metadata 里正确的服务端页数一起删掉，导致 `chapter_complete` 把 10/44 的半成品判成完整缓存、整本下载跳过残缺话
+  - 改为：本次拿不到可信页数时**沿用旧 metadata 里的 `page_count`**；旧值本身缺失才保持未知
+  - 专辑 `chapters[]` 里的 `page_count` 不再 `pop`，保留 `existing_chapters` 里已有的服务端值
+- **`jmfav add/del` 的 `ℹ️` 分支统一转图**：`ℹ️ JM123 已经在收藏夹里了` / `ℹ️ 本来就不在收藏夹里` 后面同样拼着收藏列表，此前因 `ℹ️` 前缀被判成文本，与 `✅` 分支形态不一致
+  - 新增 `_info_carries_content()`：仅当命令是 `jmfav add/del` **且**文本是多行（含收藏列表）时放行转图
+  - 单行 `ℹ️` 提示（列表刷新失败、`jmsub del` 未订阅、`jmfav rename` 名称未变化）仍保持文本
+
+### 📝 文档
+- **BUG-047 措辞修正**：v0.7.42 条目原本写前缀表含 `✅`，实际不含。改为「`✅` 有意不在前缀表里：成功回执按命令规则转图」，与实现一致
+
+### 🧪 测试
+- `tests/test_catalog.py`：`test_partial_download_keeps_previous_server_page_count`、`test_partial_download_without_previous_count_stays_unknown`
+- `tests/test_messaging.py`：`ℹ️` 已收藏/未收藏转图、单行 `ℹ️` 保持文本、`jmfav rename` 仍文本
+- 全量 **238 项 unittest** 通过（2.7.15；2.7.11 跳过 1 项契约）；`ruff` / `compileall` 通过
+
 ## v0.7.47 - 2026-12-14
 
 ### 🔧 配置项排序
@@ -80,7 +98,7 @@
 - **BUG-041 页段失败污染 `metadata.page_count`**：`save_target_metadata` 只信任服务端 `page_arr` / `page_count`；页段下载或部分失败时不再用「当前落盘图片数」覆盖，未知时移除旧值，避免把 1390 页写成 48 页
 - **BUG-042 页段文件名丢 `_p` 后缀**：BUG-041 修复后页段仍用服务端总页数计算 `partial`；失败提示改为「当前缓存只有 N 页（可能下载失败）」，不再把缺图说成「这一话只有 N 页」
 - **BUG-043 `jmsub <id>` 被转图**：`jmsub` 除 `list` 外全部强制文本，订阅入口与 `add`/`del` 行为一致
-- **BUG-044 错误/用法提示被转图**：新增提示前缀判定（`⚠️`/`❌`/`ℹ️`/`💡`/`✅`/`用法：`/`当前` 等）与纯 `jmfav` 强制文本，只有内容型结果才转图
+- **BUG-044 错误/用法提示被转图**：新增提示前缀判定（`⚠️`/`❌`/`ℹ️`/`💡`/`⏹️`/`📊`/`用法：`/`当前` 等）与纯 `jmfav` 强制文本，只有内容型结果才转图（`✅` 有意**不**在前缀表里：成功回执按命令规则转图）
 - **BUG-045 `jmfav` 跳过敏感词替换**：`jmfav` 移出 `ACCOUNT_COMMANDS`，收藏标题/夹名走 `mask_sensitive`；图片模式仍保留原文
 
 ### 🧪 测试
