@@ -1,5 +1,23 @@
 # 更新日志
 
+## v0.7.47 - 2026-12-14
+
+### 🔧 配置项排序
+- `_conf_schema.json` 按使用优先级重排 50 项，**内容、默认值、hint 一字未改**（已用 `json` 反序列化比对确认同值）：
+  1. 连接与账号：`client_type` / `username` / `password` / `domain` / `use_proxy` / `proxy_url`
+  2. 输出与内容安全：`output_image` / `output_image_font` / `sensitive_filter` / `custom_sensitive` / `convert_*`
+  3. 权限：`allow_group` / `enabled_groups` / `owner_ids`
+  4. 存储与产物：`storage_dir` / `cache_days` / `pdf_page_limit` / `zip_page_limit` / `zip_group_size` / `include_info_page` / `send_cover`
+  5. 发送限额：`daily_file_limit` / `hourly_file_limit` / `max_batch_targets` / `send_interval`
+  6. 订阅与历史：`subscribe_interval` / `subscription_push_limit` / `history_max`
+  7. 列表与交互：`per_page` / `comment_count` / 翻页 / 二次确认 / `dual_search` / `numeric_search_as_album` / `tease_enabled`
+  8. 网络与并发调优：`login_ttl_minutes` / 线程数 / 超时 / 重试 / 域名定时刷新
+- 顺带修掉 `request_timeout` 前一处 `},  "request_timeout"` 的格式粘连
+- 说明：AstrBot 的 `_conf_schema.json` 是平铺渲染、没有分组标题，分组只体现在顺序上
+
+### 🧪 测试
+- 全量 **234 项 unittest**、`ruff`、`compileall` 通过；schema 仍为合法 JSON、50 项
+
 ## v0.7.46 - 2026-12-14
 
 ### 📚 文档瘦身

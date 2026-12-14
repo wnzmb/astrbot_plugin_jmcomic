@@ -52,115 +52,79 @@
     "obvious_hint": true,
     "hint": "例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；启用代理时必填。SOCKS5 需要 PySocks 依赖。"
   },
-  "login_ttl_minutes": {
-    "type": "int",
-    "default": 10,
-    "description": "登录态缓存（分钟）",
-    "slider": {
-      "min": 1,
-      "max": 120,
-      "step": 1
-    },
-    "hint": "登录成功后客户端缓存多久，默认 10 分钟；过期后下一条需要登录的命令会自动重登。频繁 401 可适当缩短。"
-  },
-  "domain_auto_refresh": {
+  "output_image": {
     "type": "bool",
     "default": false,
-    "description": "定时刷新域名",
-    "hint": "开启后按下方间隔从上游重新获取域名并探活；关闭时只在候选域名全部失败后自动刷新。两者都不会覆盖你显式填写的 domain。"
+    "description": "输出转图片",
+    "hint": "开启后，搜索/详情/话列表/评论/排行/历史/收藏等较长结果渲染为图片，图片内保留原文；短状态与进度仍用文本并做敏感词转拼音。关闭则保持原样。"
   },
-  "domain_refresh_interval": {
-    "type": "int",
-    "default": 21600,
-    "description": "域名刷新间隔（秒）",
-    "slider": {
-      "min": 1800,
-      "max": 86400,
-      "step": 1800
-    },
-    "hint": "仅在开启「定时刷新域名」时生效，默认 21600 秒（6 小时），最小 1800 秒（30 分钟）。"
-  },  "request_timeout": {
-    "type": "int",
-    "default": 15,
-    "description": "请求超时（秒）",
-    "slider": {
-      "min": 5,
-      "max": 60,
-      "step": 5
-    },
-    "hint": "单次网络请求的超时时间，默认 15 秒。网络较慢可调到 30-60 秒；频繁超时不一定是数值太小，也可能是域名或代理不可用。"
+  "output_image_font": {
+    "type": "string",
+    "default": "",
+    "description": "图片字体路径（可选）",
+    "hint": "留空自动查找微软雅黑 / Noto CJK / 文泉驿；Linux 云服务器建议安装 fonts-noto-cjk，或填写 .ttc/.ttf 绝对路径。找不到字体时会回退为文本输出。"
   },
-  "client_retry_times": {
-    "type": "int",
-    "default": 5,
-    "description": "请求重试次数",
-    "slider": {
-      "min": 1,
-      "max": 10,
-      "step": 1
-    },
-    "hint": "jmcomic 对单次请求的重试次数，默认 5。网络稳定可降低以减少等待，弱网可适当提高；过高会放大限流影响。"
-  },
-  "photo_threads": {
-    "type": "int",
-    "default": 2,
-    "description": "话并发数",
-    "slider": {
-      "min": 1,
-      "max": 16,
-      "step": 1
-    },
-    "hint": "同时下载的话数量，默认 2。调高会加快下载，但更容易被站点限流。"
-  },
-  "image_threads": {
-    "type": "int",
-    "default": 5,
-    "description": "图片并发数",
-    "slider": {
-      "min": 1,
-      "max": 32,
-      "step": 1
-    },
-    "hint": "单话内同时下载的图片数量，默认 5。网络不稳定或经常失败时建议降低。"
-  },
-  "download_retry_times": {
-    "type": "int",
-    "default": 3,
-    "description": "下载重试次数",
-    "slider": {
-      "min": 1,
-      "max": 10,
-      "step": 1
-    },
-    "hint": "整本下载或单章下载遇到部分图片失败时，最多尝试几次（含首次），默认 3。已下载图片会复用缓存；填 1 表示不额外重试。"
-  },
-  "download_retry_interval": {
-    "type": "float",
-    "default": 3.0,
-    "description": "下载重试间隔（秒）",
-    "slider": {
-      "min": 0,
-      "max": 30,
-      "step": 0.5
-    },
-    "hint": "每次下载重试前的等待时间，默认 3 秒。网络被限流时可适当调大；填 0 表示立即重试。"
-  },
-  "send_interval": {
-    "type": "float",
-    "default": 5,
-    "description": "文件发送间隔",
-    "slider": {
-      "min": 0,
-      "max": 10,
-      "step": 0.5
-    },
-    "hint": "每个 PDF/ZIP 发送后的等待秒数，默认 5 秒。调大可降低触发频率限制的概率，但发送更慢。"
-  },
-  "send_cover": {
+  "sensitive_filter": {
     "type": "bool",
     "default": true,
-    "description": "详情默认发送封面",
-    "hint": "开启后 /jmv 默认下载并发送封面 PDF；关闭后所有详情都不发封面，单次仍可用 -pic 临时关闭。封面会转成 PDF 走文件通道，降低图片审核风险。"
+    "description": "敏感词过滤",
+    "hint": "开启后对所有非账号命令输出做敏感词替换，包括标题、标签、查询提示和下载进度，降低 QQ 消息违规概率。"
+  },
+  "custom_sensitive": {
+    "type": "text",
+    "description": "自定义敏感词",
+    "editor_mode": true,
+    "editor_language": "plaintext",
+    "hint": "每行一条，格式：敏感词=拼音，例如 示例=shili。会在内置规则之外追加；不要加引号或逗号。"
+  },
+  "convert_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "繁转简总开关",
+    "hint": "开启后对非账号命令的输出做繁转简；关闭后下面的单项转换全部不生效。"
+  },
+  "convert_title": {
+    "type": "bool",
+    "default": true,
+    "description": "转换标题",
+    "hint": "把漫画/话标题转换为简体中文，同时作为查询提示、话名和文件名的默认繁转简开关。"
+  },
+  "convert_tags": {
+    "type": "bool",
+    "default": true,
+    "description": "转换标签",
+    "hint": "把标签和人物名转换为简体中文。"
+  },
+  "convert_author": {
+    "type": "bool",
+    "default": true,
+    "description": "作者转简体",
+    "hint": "把作者名转换为简体中文。"
+  },
+  "convert_comment": {
+    "type": "bool",
+    "default": true,
+    "description": "评论转简体",
+    "hint": "把评论内容转换为简体中文。"
+  },
+  "allow_group": {
+    "type": "bool",
+    "default": true,
+    "description": "允许群聊使用",
+    "hint": "关闭后只允许私聊使用。群聊消息更容易触发平台审核，建议只对信任的群开启。"
+  },
+  "enabled_groups": {
+    "type": "string",
+    "default": "",
+    "description": "群聊白名单",
+    "hint": "只允许这些群号使用插件，英文逗号分隔，例如 123456,789012；留空表示不限制（仍受 allow_group 控制）。私聊不受影响。"
+  },
+  "owner_ids": {
+    "type": "string",
+    "default": "",
+    "description": "号主 ID",
+    "obvious_hint": true,
+    "hint": "只有这里填写的发送者才能使用签到/收藏/用户信息等账号命令。不是 JM 用户名；先发 /jmwhoami 查看，多个用英文逗号分隔。"
   },
   "storage_dir": {
     "type": "string",
@@ -219,24 +183,11 @@
     "description": "包含漫画信息页",
     "hint": "开启后 PDF 每个分册加一页漫画信息，ZIP 根目录附漫画信息.txt；关闭可略微减小文件。PDF 文档标题属性始终保留。"
   },
-  "allow_group": {
+  "send_cover": {
     "type": "bool",
     "default": true,
-    "description": "允许群聊使用",
-    "hint": "关闭后只允许私聊使用。群聊消息更容易触发平台审核，建议只对信任的群开启。"
-  },
-  "enabled_groups": {
-    "type": "string",
-    "default": "",
-    "description": "群聊白名单",
-    "hint": "只允许这些群号使用插件，英文逗号分隔，例如 123456,789012；留空表示不限制（仍受 allow_group 控制）。私聊不受影响。"
-  },
-  "owner_ids": {
-    "type": "string",
-    "default": "",
-    "description": "号主 ID",
-    "obvious_hint": true,
-    "hint": "只有这里填写的发送者才能使用签到/收藏/用户信息等账号命令。不是 JM 用户名；先发 /jmwhoami 查看，多个用英文逗号分隔。"
+    "description": "详情默认发送封面",
+    "hint": "开启后 /jmv 默认下载并发送封面 PDF；关闭后所有详情都不发封面，单次仍可用 -pic 临时关闭。封面会转成 PDF 走文件通道，降低图片审核风险。"
   },
   "daily_file_limit": {
     "type": "int",
@@ -270,6 +221,50 @@
       "step": 1
     },
     "hint": "一条 /jm 或 /jmzip 最多允许的漫画/章节目标数，默认 0（不限制）。可设为 10-20 防止误触超大批量；超出会直接拒绝，不会开始下载。"
+  },
+  "send_interval": {
+    "type": "float",
+    "default": 5,
+    "description": "文件发送间隔",
+    "slider": {
+      "min": 0,
+      "max": 10,
+      "step": 0.5
+    },
+    "hint": "每个 PDF/ZIP 发送后的等待秒数，默认 5 秒。调大可降低触发频率限制的概率，但发送更慢。"
+  },
+  "subscribe_interval": {
+    "type": "int",
+    "default": 3600,
+    "description": "订阅检查间隔（秒）",
+    "slider": {
+      "min": 0,
+      "max": 86400,
+      "step": 300
+    },
+    "hint": "后台每隔多少秒检查一次订阅漫画的新话并推送，默认 3600（1 小时）；0 表示关闭后台检查，只保留 /jmsub 的订阅增删。"
+  },
+  "subscription_push_limit": {
+    "type": "int",
+    "default": 10,
+    "description": "订阅推送话数上限",
+    "slider": {
+      "min": 1,
+      "max": 30,
+      "step": 1
+    },
+    "hint": "每次订阅推送最多列出多少条新增话，默认 10；超出只显示总数，避免一条消息过长。"
+  },
+  "history_max": {
+    "type": "int",
+    "default": 200,
+    "description": "历史保留条数",
+    "slider": {
+      "min": 0,
+      "max": 10000,
+      "step": 10
+    },
+    "hint": "每个用户最多保留的下载历史条数，用于 /jmhis 和下载次数调侃；0 表示保留所有历史。"
   },
   "per_page": {
     "type": "int",
@@ -332,78 +327,6 @@
     },
     "hint": "二次确认的有效时间，默认 30 秒；适用于 /jmclean 清理缓存和 /jmfav export 导出收藏夹。超时后需重新执行命令。"
   },
-  "tease_enabled": {
-    "type": "bool",
-    "default": false,
-    "description": "下载次数调侃",
-    "hint": "下载到 3/5/7/10 等数量时随机发一句调侃提醒，默认关闭。觉得有意思或想增加互动时可开启。"
-  },
-  "history_max": {
-    "type": "int",
-    "default": 200,
-    "description": "历史保留条数",
-    "slider": {
-      "min": 0,
-      "max": 10000,
-      "step": 10
-    },
-    "hint": "每个用户最多保留的下载历史条数，用于 /jmhis 和下载次数调侃；0 表示保留所有历史。"
-  },
-  "convert_enabled": {
-    "type": "bool",
-    "default": true,
-    "description": "繁转简总开关",
-    "hint": "开启后对非账号命令的输出做繁转简；关闭后下面的单项转换全部不生效。"
-  },
-  "convert_title": {
-    "type": "bool",
-    "default": true,
-    "description": "转换标题",
-    "hint": "把漫画/话标题转换为简体中文，同时作为查询提示、话名和文件名的默认繁转简开关。"
-  },
-  "convert_tags": {
-    "type": "bool",
-    "default": true,
-    "description": "转换标签",
-    "hint": "把标签和人物名转换为简体中文。"
-  },
-  "convert_author": {
-    "type": "bool",
-    "default": true,
-    "description": "作者转简体",
-    "hint": "把作者名转换为简体中文。"
-  },
-  "convert_comment": {
-    "type": "bool",
-    "default": true,
-    "description": "评论转简体",
-    "hint": "把评论内容转换为简体中文。"
-  },
-  "sensitive_filter": {
-    "type": "bool",
-    "default": true,
-    "description": "敏感词过滤",
-    "hint": "开启后对所有非账号命令输出做敏感词替换，包括标题、标签、查询提示和下载进度，降低 QQ 消息违规概率。"
-  },
-  "output_image": {
-    "type": "bool",
-    "default": false,
-    "description": "输出转图片",
-    "hint": "开启后，搜索/详情/话列表/评论/排行/历史/收藏等较长结果渲染为图片，图片内保留原文；短状态与进度仍用文本并做敏感词转拼音。关闭则保持原样。"
-  },
-  "output_image_font": {
-    "type": "string",
-    "default": "",
-    "description": "图片字体路径（可选）",
-    "hint": "留空自动查找微软雅黑 / Noto CJK / 文泉驿；Linux 云服务器建议安装 fonts-noto-cjk，或填写 .ttc/.ttf 绝对路径。找不到字体时会回退为文本输出。"
-  },
-  "custom_sensitive": {
-    "type": "text",
-    "description": "自定义敏感词",
-    "editor_mode": true,
-    "editor_language": "plaintext",
-    "hint": "每行一条，格式：敏感词=拼音，例如 示例=shili。会在内置规则之外追加；不要加引号或逗号。"
-  },
   "dual_search": {
     "type": "bool",
     "default": true,
@@ -416,26 +339,104 @@
     "description": "jms 纯数字按车号查详情",
     "hint": "开启后 /jms 123456 会直接显示漫画详情（等同 /jmv 123456），不再当作搜索词；默认开启，纯数字直接查详情。"
   },
-  "subscribe_interval": {
-    "type": "int",
-    "default": 3600,
-    "description": "订阅检查间隔（秒）",
-    "slider": {
-      "min": 0,
-      "max": 86400,
-      "step": 300
-    },
-    "hint": "后台每隔多少秒检查一次订阅漫画的新话并推送，默认 3600（1 小时）；0 表示关闭后台检查，只保留 /jmsub 的订阅增删。"
+  "tease_enabled": {
+    "type": "bool",
+    "default": false,
+    "description": "下载次数调侃",
+    "hint": "下载到 3/5/7/10 等数量时随机发一句调侃提醒，默认关闭。觉得有意思或想增加互动时可开启。"
   },
-  "subscription_push_limit": {
+  "login_ttl_minutes": {
     "type": "int",
     "default": 10,
-    "description": "订阅推送话数上限",
+    "description": "登录态缓存（分钟）",
     "slider": {
       "min": 1,
-      "max": 30,
+      "max": 120,
       "step": 1
     },
-    "hint": "每次订阅推送最多列出多少条新增话，默认 10；超出只显示总数，避免一条消息过长。"
+    "hint": "登录成功后客户端缓存多久，默认 10 分钟；过期后下一条需要登录的命令会自动重登。频繁 401 可适当缩短。"
+  },
+  "photo_threads": {
+    "type": "int",
+    "default": 2,
+    "description": "话并发数",
+    "slider": {
+      "min": 1,
+      "max": 16,
+      "step": 1
+    },
+    "hint": "同时下载的话数量，默认 2。调高会加快下载，但更容易被站点限流。"
+  },
+  "image_threads": {
+    "type": "int",
+    "default": 5,
+    "description": "图片并发数",
+    "slider": {
+      "min": 1,
+      "max": 32,
+      "step": 1
+    },
+    "hint": "单话内同时下载的图片数量，默认 5。网络不稳定或经常失败时建议降低。"
+  },
+  "request_timeout": {
+    "type": "int",
+    "default": 15,
+    "description": "请求超时（秒）",
+    "slider": {
+      "min": 5,
+      "max": 60,
+      "step": 5
+    },
+    "hint": "单次网络请求的超时时间，默认 15 秒。网络较慢可调到 30-60 秒；频繁超时不一定是数值太小，也可能是域名或代理不可用。"
+  },
+  "client_retry_times": {
+    "type": "int",
+    "default": 5,
+    "description": "请求重试次数",
+    "slider": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+    },
+    "hint": "jmcomic 对单次请求的重试次数，默认 5。网络稳定可降低以减少等待，弱网可适当提高；过高会放大限流影响。"
+  },
+  "download_retry_times": {
+    "type": "int",
+    "default": 3,
+    "description": "下载重试次数",
+    "slider": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+    },
+    "hint": "整本下载或单章下载遇到部分图片失败时，最多尝试几次（含首次），默认 3。已下载图片会复用缓存；填 1 表示不额外重试。"
+  },
+  "download_retry_interval": {
+    "type": "float",
+    "default": 3.0,
+    "description": "下载重试间隔（秒）",
+    "slider": {
+      "min": 0,
+      "max": 30,
+      "step": 0.5
+    },
+    "hint": "每次下载重试前的等待时间，默认 3 秒。网络被限流时可适当调大；填 0 表示立即重试。"
+  },
+  "domain_auto_refresh": {
+    "type": "bool",
+    "default": false,
+    "description": "定时刷新域名",
+    "hint": "开启后按下方间隔从上游重新获取域名并探活；关闭时只在候选域名全部失败后自动刷新。两者都不会覆盖你显式填写的 domain。"
+  },
+  "domain_refresh_interval": {
+    "type": "int",
+    "default": 21600,
+    "description": "域名刷新间隔（秒）",
+    "slider": {
+      "min": 1800,
+      "max": 86400,
+      "step": 1800
+    },
+    "hint": "仅在开启「定时刷新域名」时生效，默认 21600 秒（6 小时），最小 1800 秒（30 分钟）。"
   }
 }
