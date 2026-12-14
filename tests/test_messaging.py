@@ -89,18 +89,55 @@ class MessagingImageTest(unittest.TestCase):
         self.assertEqual(result[0], "plain")
         self.assertEqual(renderer.calls, [])
 
-    def test_subscription_add_stays_text(self):
+    def test_favorite_add_and_del_render_image(self):
         service, renderer = make_service()
-        text = "✅ 已订阅 JM123\n当前会话共 1 个订阅"
+        for command, text in (
+            ("/jmfav add 123", "✅ 已收藏 JM123\n\n⭐ 未分组收藏 [ID:0]"),
+            ("/jmfav del 123", "✅ 已移除收藏 JM123\n\n⭐ 未分组收藏 [ID:0]"),
+        ):
+            result = service.plain(FakeEvent(command), text)
+            self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 2)
+
+    def test_favorite_add_invalid_id_stays_text(self):
+        service, renderer = make_service()
+        result = service.plain(
+            FakeEvent("/jmfav add 123"), "❌ 漫画ID必须是大于 0 的数字"
+        )
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_subscription_add_usage_stays_text(self):
+        service, renderer = make_service()
+        text = "用法：\n  /jmsub <漫画id> 订阅更新\n  /jmsub list"
         result = service.plain(FakeEvent("/jmsub add 123"), text)
 
         self.assertEqual(result[0], "plain")
         self.assertEqual(renderer.calls, [])
 
-    def test_subscription_entry_stays_text(self):
+    def test_subscription_entry_renders_image(self):
         service, renderer = make_service()
-        text = "已订阅 JM123\n当前 172 话，后台每 1 小时检查一次"
+        text = "✅ 已订阅：《测试》JM123\n当前 172 话，后台每 1 小时检查一次"
         result = service.plain(FakeEvent("/jmsub 123"), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_subscription_delete_renders_image(self):
+        service, renderer = make_service()
+        result = service.plain(
+            FakeEvent("/jmsub del 123"), "✅ 已取消订阅 JM123"
+        )
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_subscription_delete_missing_stays_text(self):
+        service, renderer = make_service()
+        result = service.plain(
+            FakeEvent("/jmsub del 123"), "ℹ️ 当前会话没有订阅 JM123"
+        )
 
         self.assertEqual(result[0], "plain")
         self.assertEqual(renderer.calls, [])

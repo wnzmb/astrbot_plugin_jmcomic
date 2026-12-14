@@ -34,7 +34,15 @@ class SubscribeHandler:
         if not isinstance(subs, dict):
             subs = {}
 
-        action = args[1].lower() if len(args) >= 2 else "list"
+        if len(args) < 2:
+            yield self.messaging.plain(event,
+                "用法：\n"
+                "  /jmsub <漫画id>        订阅更新\n"
+                "  /jmsub list            查看当前会话订阅\n"
+                "  /jmsub del <漫画id>    取消订阅"
+            )
+            return
+        action = args[1].lower()
         if action in ("list", "ls"):
             if not subs:
                 yield self.messaging.plain(event,

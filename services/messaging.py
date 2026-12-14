@@ -21,7 +21,7 @@ IMAGE_COMMANDS = {
     "jmfav", "jmsub",
 }
 TEXT_PREFIXES = (
-    "⚠️", "⚠", "❌", "ℹ️", "ℹ", "💡", "✅", "⏹️", "📊",
+    "⚠️", "⚠", "❌", "ℹ️", "ℹ", "💡", "⏹️", "📊",
     "用法：", "当前",
 )
 
@@ -54,16 +54,25 @@ class MessagingService:
         """写操作/短确认不转图，保持文本反馈。"""
         sub = self._subcommand(event)
         if command == "jmfav":
-            # 纯 jmfav 只列文件夹；写操作反馈也走文本
+            # 纯 jmfav 只列文件夹；mk/rename/rm/mv/export 仍走文本
             if not sub:
                 return True
             return sub in {
                 "mk", "new", "create", "rename", "ren",
-                "rm", "mv", "move", "add", "del", "export",
+                "rm", "mv", "move", "export",
             }
+        return False
+
+    def _force_image(self, event, command):
+        """用户指定的写操作成功回执也转图（错误/用法仍文本）。"""
+        if not self.image_enabled() or command not in IMAGE_COMMANDS:
+            return False
+        sub = self._subcommand(event)
+        if command == "jmfav":
+            return sub in {"add", "del"}
         if command == "jmsub":
-            # 订阅入口 / add / del 都是短反馈，只有 list 可能转图
-            return sub != "list"
+            # <id> / del / list；无参数和 add 仍走用法文本
+            return sub not in {"", "add"}
         return False
 
     @staticmethod
@@ -123,7 +132,10 @@ class MessagingService:
         if (
             not self._force_text(event, command)
             and not self._looks_like_prompt(text)
-            and self.should_render_image(command, text)
+            and (
+                self._force_image(event, command)
+                or self.should_render_image(command, text)
+            )
         ):
             components = self._image_components(text)
             if components:
