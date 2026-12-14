@@ -20,7 +20,6 @@ IMAGE_COMMANDS = {
     "jmv", "jmlist", "jmc", "jmrank", "jmhis",
     "jmfav", "jmsub",
 }
-IMAGE_MIN_CHARS = 80
 TEXT_PREFIXES = (
     "⚠️", "⚠", "❌", "ℹ️", "ℹ", "💡", "✅", "⏹️", "📊",
     "用法：", "当前",
@@ -82,8 +81,8 @@ class MessagingService:
             return False
         if str(command or "") not in IMAGE_COMMANDS:
             return False
-        text = str(text)
-        return len(text) >= IMAGE_MIN_CHARS or "\n" in text
+        # 只按“多行”判定：单行进度/状态（哪怕关键词很长）始终走文本
+        return "\n" in str(text)
 
     def _image_components(self, text):
         """把文本渲染成图片组件；失败返回 None。"""

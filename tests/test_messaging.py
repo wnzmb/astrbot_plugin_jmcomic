@@ -65,6 +65,14 @@ class MessagingImageTest(unittest.TestCase):
         self.assertIsInstance(result[1][0], Comp.Image)
         self.assertIn("巨乳", renderer.calls[0])
 
+    def test_long_single_line_progress_stays_text(self):
+        service, renderer = make_service()
+        text = "🔍 全站搜索" + "很长的关键词" * 30 + "（最新，第1页）..."
+        result = service.plain(FakeEvent(), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
     def test_download_command_stays_text(self):
         service, renderer = make_service()
         text = "下载完成：成功 2/2 个目标\n发送 2 个文件，总计 1.5MB"
