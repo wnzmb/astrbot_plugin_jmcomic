@@ -1,0 +1,140 @@
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+
+import astrbot.api.message_components as Comp  # noqa: E402
+
+from astrbot_plugin_jmcomic.services.messaging import MessagingService  # noqa: E402
+
+
+class FakeText:
+    def safe_text(self, text, simplify=None):
+        return text
+
+    def mask_sensitive(self, text):
+        return str(text).replace("巨乳", "juru")
+
+
+class FakeRenderer:
+    def __init__(self, result=(b"PNG",)):
+        self.result = result
+        self.calls = []
+
+    def render(self, text):
+        self.calls.append(text)
+        return list(self.result) if self.result else None
+
+
+class FakeEvent:
+    def __init__(self, command="/jms 巨乳"):
+        self.message_str = command
+
+    def plain_result(self, text):
+        return ("plain", text)
+
+    def chain_result(self, chain):
+        return ("chain", chain)
+
+
+def make_service(enabled=True, renderer=None):
+    settings = SimpleNamespace(output_image=enabled, sensitive_filter=True)
+    renderer = renderer or FakeRenderer()
+    return MessagingService(settings, FakeText(), renderer), renderer
+
+
+class MessagingImageTest(unittest.TestCase):
+    def test_short_progress_stays_text_and_masks(self):
+        service, renderer = make_service()
+        result = service.plain(FakeEvent(), "🔍 全站搜索巨乳（最新，第1页）...")
+
+        self.assertEqual(result[0], "plain")
+        self.assertIn("juru", result[1])
+        self.assertEqual(renderer.calls, [])
+
+    def test_long_search_result_becomes_image_with_raw_text(self):
+        service, renderer = make_service()
+        text = "全站搜索：巨乳（最新）\n1. [JM1] 巨乳标题\n2. [JM2] 第二本"
+        result = service.plain(FakeEvent(), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(result[1]), 1)
+        self.assertIsInstance(result[1][0], Comp.Image)
+        self.assertIn("巨乳", renderer.calls[0])
+
+    def test_download_command_stays_text(self):
+        service, renderer = make_service()
+        text = "下载完成：成功 2/2 个目标\n发送 2 个文件，总计 1.5MB"
+        result = service.plain(FakeEvent("/jm 1,2"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_favorite_write_stays_text(self):
+        service, renderer = make_service()
+        text = "✅ 已新建收藏夹「测试」\n\n⭐ 我的收藏夹文件夹：\n  📁 [ID:1] 测试"
+        result = service.plain(FakeEvent("/jmfav mk 测试"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_subscription_add_stays_text(self):
+        service, renderer = make_service()
+        text = "✅ 已订阅 JM123\n当前会话共 1 个订阅"
+        result = service.plain(FakeEvent("/jmsub add 123"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_renderer_failure_falls_back_to_text(self):
+        service, _renderer = make_service(renderer=FakeRenderer(result=None))
+        text = "全站搜索：巨乳（最新）\n1. [JM1] 巨乳标题\n2. [JM2] 第二本"
+        result = service.plain(FakeEvent(), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertIn("juru", result[1])
+
+    def test_image_mode_disabled_keeps_text(self):
+        service, renderer = make_service(enabled=False)
+        text = "全站搜索：巨乳（最新）\n1. [JM1] 巨乳标题"
+        result = service.plain(FakeEvent(), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_build_chain_force_text(self):
+        service, _renderer = make_service()
+        chain = service.build_chain("jmlist", "巨乳\n第二行", force_text=True)
+
+        self.assertEqual(len(chain), 1)
+        self.assertIsInstance(chain[0], Comp.Plain)
+        self.assertIn("juru", chain[0].text)
+
+    def test_build_chain_can_render_image(self):
+        service, renderer = make_service()
+        chain = service.build_chain("jmlist", "巨乳\n第二行")
+
+        self.assertEqual(len(chain), 1)
+        self.assertIsInstance(chain[0], Comp.Image)
+        self.assertIn("巨乳", renderer.calls[0])
+
+    def test_file_chain_keeps_components(self):
+        service, renderer = make_service()
+        file_component = Comp.File(file="x.pdf", name="x.pdf")
+        result = service.chain(
+            FakeEvent("/jm 1"),
+            [Comp.Plain("巨乳"), file_component],
+        )
+
+        self.assertEqual(result[0], "chain")
+        self.assertIsInstance(result[1][0], Comp.Plain)
+        self.assertIn("juru", result[1][0].text)
+        self.assertIs(result[1][1], file_component)
+        self.assertEqual(renderer.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

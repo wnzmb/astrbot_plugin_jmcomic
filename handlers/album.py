@@ -341,18 +341,27 @@ class AlbumHandler:
             if page_num < total_pages:
                 lines.append(f"\n下一页：/jmlist {album_id} {page_num + 1}")
             lines.append(f"💡 下载单话：/jm <章节id>；下载全本：/jm {album_id}")
-            text = self.messaging.output_text(event, "\n".join(lines))
+            raw_text = "\n".join(lines)
+            chain = self.messaging.build_chain("jmlist", raw_text)
 
             # 直接发送，便于捕获 QQ 的“消息内容违规”异常；再用日志兜底检测静默拦截
             mark = self.messaging.log_pos()
             try:
-                await event.send(MessageChain(chain=[Comp.Plain(text)]))
+                await event.send(MessageChain(chain=chain))
             except Exception as send_err:
                 violation = self.messaging.is_violation_error(send_err) or self.messaging.log_has_violation(mark)
                 if violation:
+                    # 图片被拦时回退一次文本（拼音），尽量把内容送达
+                    fallback = self.messaging.build_chain(
+                        "jmlist", raw_text, force_text=True
+                    )
+                    try:
+                        await event.send(MessageChain(chain=fallback))
+                    except Exception:
+                        pass
                     yield self.messaging.plain(event,
                         "⚠️ 话列表被 QQ 判定为消息内容违规，已拦截。\n"
-                        "标题已做敏感词转拼音；可以换一页重试，或用 /jmv <漫画id> -pic 看详情。"
+                        "已尝试回退文本输出；可以换一页重试，或用 /jmv <漫画id> -pic 看详情。"
                     )
                 else:
                     logger.warning(f"jmlist 发送失败: {send_err}")
@@ -364,7 +373,7 @@ class AlbumHandler:
             if self.messaging.log_has_violation(mark):
                 yield self.messaging.plain(event,
                     "⚠️ 日志检测到话列表触发了“消息内容违规”，可能已被 QQ 拦截。\n"
-                    "可以换一页重试，标题已做敏感词转拼音。"
+                    "可以换一页重试，或关闭图片模式后再试。"
                 )
                 return
 

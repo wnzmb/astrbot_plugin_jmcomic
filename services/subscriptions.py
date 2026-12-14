@@ -14,13 +14,15 @@ FAIL_BACKOFF_CAP_SECONDS = 24 * 60 * 60
 
 
 class SubscriptionService:
-    def __init__(self, settings, client, text, catalog, state, context):
+    def __init__(self, settings, client, text, catalog, state, context,
+                 messaging=None):
         self.settings = settings
         self.client = client
         self.text = text
         self.catalog = catalog
         self.state = state
         self.context = context
+        self.messaging = messaging
 
     def load(self):
         try:
@@ -130,10 +132,18 @@ class SubscriptionService:
                             lines.append(f"  ... 共 {len(new_photos)} 话")
                         lines.append("")
                         lines.append(f"/jmv {album_id} 查看详情")
-                        text = self.text.safe_text("\n".join(lines))
+                        raw_text = "\n".join(lines)
+                        if self.messaging is not None:
+                            chain = self.messaging.build_chain("jmsub", raw_text)
+                        else:
+                            safe = self.text.safe_text(raw_text)
+                            mask = getattr(self.text, "mask_sensitive", None)
+                            if callable(mask):
+                                safe = mask(safe)
+                            chain = [Comp.Plain(safe)]
 
                         sent = await self.context.send_message(
-                            umo, MessageChain(chain=[Comp.Plain(text)])
+                            umo, MessageChain(chain=chain)
                         )
                         if sent is False:
                             logger.warning(f"订阅推送未找到可用平台: {umo}")

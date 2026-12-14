@@ -215,6 +215,8 @@ class PluginSettings:
     convert_author: bool
     convert_comment: bool
     sensitive_filter: bool
+    output_image: bool
+    output_image_font: str
     tease_enabled: bool
     cache_days: int
     comment_count: int
@@ -385,6 +387,10 @@ class PluginSettings:
             convert_author=config.get("convert_author", True),
             convert_comment=config.get("convert_comment", True),
             sensitive_filter=config.get("sensitive_filter", True),
+            output_image=bool(config.get("output_image", False)),
+            output_image_font=str(
+                config.get("output_image_font", "") or ""
+            ).strip(),
             tease_enabled=config.get("tease_enabled", False),
             cache_days=int(config.get("cache_days", 7)),
             comment_count=int(config.get("comment_count", 10)),

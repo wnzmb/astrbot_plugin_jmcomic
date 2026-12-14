@@ -7,15 +7,26 @@ from pathlib import Path
 
 import astrbot.api.message_components as Comp
 
+from .text_image import TextImageRenderer
+
 
 # 账号类命令不经过全局敏感词转换，避免把用户 ID/账号信息误处理
 ACCOUNT_COMMANDS = {"jmcheckin", "jmme", "jmfav", "jmwhoami"}
 
+# 内容型命令：开启图片模式后，较长结果渲染为图片；短状态仍走文本
+IMAGE_COMMANDS = {
+    "jms", "jma", "jmt", "jmr", "jmw",
+    "jmv", "jmlist", "jmc", "jmrank", "jmhis",
+    "jmfav", "jmsub",
+}
+IMAGE_MIN_CHARS = 80
+
 
 class MessagingService:
-    def __init__(self, settings, text):
+    def __init__(self, settings, text, renderer=None):
         self.settings = settings
         self.text = text
+        self.renderer = renderer or TextImageRenderer(settings)
 
     def command_name(self, event):
         try:
@@ -24,13 +35,74 @@ class MessagingService:
         except Exception:
             return ""
 
+    def image_enabled(self):
+        return bool(getattr(self.settings, "output_image", False))
+
+    @staticmethod
+    def _subcommand(event):
+        try:
+            parts = (getattr(event, "message_str", "") or "").split()
+            return parts[1].lower() if len(parts) > 1 else ""
+        except Exception:
+            return ""
+
+    def _force_text(self, event, command):
+        """写操作/短确认不转图，保持文本反馈。"""
+        if command == "jmfav":
+            return self._subcommand(event) in {
+                "mk", "new", "create", "rename", "ren",
+                "rm", "mv", "move", "add", "del", "export",
+            }
+        if command == "jmsub":
+            return self._subcommand(event) in {"add", "del"}
+        return False
+
+    def should_render_image(self, command, text):
+        if not self.image_enabled() or not text:
+            return False
+        if str(command or "") not in IMAGE_COMMANDS:
+            return False
+        text = str(text)
+        return len(text) >= IMAGE_MIN_CHARS or "\n" in text
+
+    def _image_components(self, text):
+        """把文本渲染成图片组件；失败返回 None。"""
+        try:
+            display = self.text.safe_text(text)
+            images = self.renderer.render(display)
+        except Exception:
+            return None
+        if not images:
+            return None
+        return [Comp.Image.fromBytes(png) for png in images]
+
+    def build_chain(self, command, text, force_text=False):
+        """给直发路径用：返回 MessageChain 的组件列表（Plain 或 Image）。"""
+        text = "" if text is None else str(text)
+        if not force_text and self.should_render_image(command, text):
+            components = self._image_components(text)
+            if components:
+                return components
+        safe = self.text.safe_text(text)
+        if command not in ACCOUNT_COMMANDS:
+            safe = self.text.mask_sensitive(safe)
+        return [Comp.Plain(safe)]
+
     def output_text(self, event, text):
         """所有非账号类输出统一做繁简/敏感词处理"""
         if self.command_name(event) in ACCOUNT_COMMANDS:
             return text
-        return self.text.safe_text(text)
+        # 图片模式下 safe_text 只做繁简转换，文本路径必须补做敏感词替换
+        return self.text.mask_sensitive(self.text.safe_text(text))
 
     def plain(self, event, text):
+        command = self.command_name(event)
+        if not self._force_text(event, command) and self.should_render_image(
+            command, text
+        ):
+            components = self._image_components(text)
+            if components:
+                return event.chain_result(components)
         return event.plain_result(self.output_text(event, text))
 
     def chain(self, event, chain):

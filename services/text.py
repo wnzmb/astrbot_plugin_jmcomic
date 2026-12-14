@@ -96,8 +96,18 @@ class TextService:
                 result = result.replace(alias, original)
         return result
 
+    def mask_sensitive(self, text):
+        """只做敏感词替换（不做繁简转换）。"""
+        if not text or not self.settings.sensitive_filter:
+            return text
+        return self.sanitize_tags([str(text)])[0]
+
     def safe_text(self, text, simplify=None):
-        """统一处理所有对外展示的动态文本：繁简转换 + 敏感词转拼音"""
+        """统一处理所有对外展示的动态文本：繁简转换 + 敏感词转拼音。
+
+        图片模式下只做繁简转换，敏感词替换交给发送层：图片保留原文，
+        文本消息再补做替换。这样短状态仍安全，长结果可原样渲染成图片。
+        """
         if not text:
             return text
         if not isinstance(text, str):
@@ -106,13 +116,18 @@ class TextService:
             simplify = self.settings.convert_title
         if simplify:
             text = self.to_simplified(text)
-        if self.settings.sensitive_filter:
-            text = self.sanitize_tags([text])[0]
+        if (
+            self.settings.sensitive_filter
+            and not getattr(self.settings, "output_image", False)
+        ):
+            text = self.mask_sensitive(text)
         return text
 
     def safe_filename(self, name, max_len=60):
-        """生成安全的文件名：敏感词转拼音并去掉非法字符"""
+        """生成安全的文件名：敏感词始终转拼音并去掉非法字符。"""
         name = self.safe_text(name) or ''
+        # 图片模式下 safe_text 不替换敏感词，文件名必须单独再兜一次
+        name = self.mask_sensitive(name) or ''
         # 章节名本身可能带 .zip/.pdf 等后缀，避免生成 .zip.zip / .zip.pdf
         while True:
             stripped = re.sub(

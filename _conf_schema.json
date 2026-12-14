@@ -385,6 +385,18 @@
     "description": "敏感词过滤",
     "hint": "开启后对所有非账号命令输出做敏感词替换，包括标题、标签、查询提示和下载进度，降低 QQ 消息违规概率。"
   },
+  "output_image": {
+    "type": "bool",
+    "default": false,
+    "description": "输出转图片",
+    "hint": "开启后，搜索/详情/话列表/评论/排行/历史/收藏等较长结果渲染为图片，图片内保留原文；短状态与进度仍用文本并做敏感词转拼音。关闭则保持原样。"
+  },
+  "output_image_font": {
+    "type": "string",
+    "default": "",
+    "description": "图片字体路径（可选）",
+    "hint": "留空自动查找微软雅黑 / Noto CJK / 文泉驿；Linux 云服务器建议安装 fonts-noto-cjk，或填写 .ttc/.ttf 绝对路径。找不到字体时会回退为文本输出。"
+  },
   "custom_sensitive": {
     "type": "text",
     "description": "自定义敏感词",

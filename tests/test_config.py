@@ -20,6 +20,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.login_ttl_minutes, 10)
         self.assertFalse(settings.domain_auto_refresh)
         self.assertEqual(settings.domain_refresh_interval, 21600)
+        self.assertFalse(settings.output_image)
+        self.assertEqual(settings.output_image_font, "")
         self.assertEqual(settings.max_batch_targets, 0)
         self.assertTrue(settings.send_cover)
         self.assertEqual(settings.confirm_timeout, 30)
@@ -150,6 +152,15 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.pdf_page_limit, 500)
         self.assertEqual(settings.zip_page_limit, 500)
 
+    def test_output_image_config_is_parsed(self):
+        settings = PluginSettings.from_config(
+            {"output_image": True, "output_image_font": " /tmp/font.ttc "},
+            ROOT,
+        )
+
+        self.assertTrue(settings.output_image)
+        self.assertEqual(settings.output_image_font, "/tmp/font.ttc")
+
     def test_domain_refresh_config_is_parsed_and_clamped(self):
         settings = PluginSettings.from_config(
             {"domain_auto_refresh": True, "domain_refresh_interval": 60}, ROOT
@@ -161,6 +172,7 @@ class ConfigTest(unittest.TestCase):
             {"domain_refresh_interval": 999999}, ROOT
         )
         self.assertEqual(settings.domain_refresh_interval, 86400)
+
     def test_new_options_are_parsed_and_clamped(self):
         settings = PluginSettings.from_config(
             {

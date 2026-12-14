@@ -10,7 +10,7 @@
 
 <br>
 <div align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.38-E91E63?style=for-the-badge" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.7.39-E91E63?style=for-the-badge" alt="Version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-009688?style=for-the-badge" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/PYTHON-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"></a>
   <a href="https://github.com/AstrBotDevs/AstrBot"><img src="https://img.shields.io/badge/AstrBot-Compatible-00BFA5?style=for-the-badge&logo=robot&logoColor=white" alt="AstrBot Compatible"></a>
@@ -70,6 +70,8 @@
    - 代理 `use_proxy` / `proxy_url`：默认关闭直连；开启后填写 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`
    - 下载历史保留条数 `history_max`：默认 200，填 `0` 表示保留所有历史
    - 自定义敏感词 `custom_sensitive`：每行 `原文=替换拼音`，长词优先匹配；默认留空，留空时只保留内置的 `X交`/`X乳` 规则；填写的词会在内置规则之外追加
+   - 输出转图片 `output_image`：默认关闭；开启后搜索/详情/话列表/评论/排行/历史/收藏等较长结果渲染为图片，图片内保留原文；短状态与进度仍用文本并做敏感词转拼音
+   - 图片字体 `output_image_font`：可选；留空自动查找微软雅黑/Noto CJK/文泉驿，Linux 云服务器可填 `.ttc`/`.ttf` 绝对路径；找不到字体时回退文本输出
 
 > 配置页使用“短标题 + 下方详细说明”的布局，数值项可以直接拖滑杆；说明文字不会再挤在标题里被截断。
 

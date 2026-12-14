@@ -13,6 +13,7 @@ class TextTest(unittest.TestCase):
     def setUp(self):
         self.settings = SimpleNamespace(
             sensitive_filter=True,
+            output_image=False,
             custom_sensitive_map={"巨乳": "juru", "痴汉": "chihan"},
             convert_enabled=False,
             convert_title=False,
@@ -33,6 +34,23 @@ class TextTest(unittest.TestCase):
     def test_safe_filename(self):
         self.assertEqual(self.service.safe_filename("a/b:c*?.pdf"), "a_b_c__")
         self.assertEqual(self.service.safe_filename(""), "untitled")
+
+    def test_mask_sensitive_public(self):
+        try:
+            import pypinyin  # noqa: F401
+        except ImportError:
+            self.skipTest("pypinyin not installed")
+        self.assertEqual(self.service.mask_sensitive("巨乳"), "juru")
+
+    def test_image_mode_keeps_text_raw_but_masks_filename(self):
+        try:
+            import pypinyin  # noqa: F401
+        except ImportError:
+            self.skipTest("pypinyin not installed")
+        self.settings.output_image = True
+
+        self.assertEqual(self.service.safe_text("巨乳"), "巨乳")
+        self.assertIn("juru", self.service.safe_filename("巨乳.pdf"))
 
 
 if __name__ == "__main__":
