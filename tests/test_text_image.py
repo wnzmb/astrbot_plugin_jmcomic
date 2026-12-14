@@ -66,6 +66,36 @@ class TextImageRendererTest(unittest.TestCase):
             self.skipTest("没有可用的 CJK 字体")
         self.assertTrue(images[0].startswith(b"\x89PNG"))
 
+    def test_cache_hits_for_identical_text(self):
+        renderer = make_renderer()
+        first = renderer.render("缓存测试\n第二行")
+        if not first:
+            self.skipTest("没有可用的 CJK 字体")
+        second = renderer.render("缓存测试\n第二行")
+
+        self.assertIs(first, second)
+        stats = renderer.cache_stats()
+        self.assertEqual(stats["hits"], 1)
+        self.assertEqual(stats["misses"], 1)
+
+    def test_cache_evicts_when_limit_reached(self):
+        renderer = make_renderer()
+        renderer.CACHE_MAX_ENTRIES = 2
+        for index in range(3):
+            if not renderer.render(f"缓存淘汰测试 {index}"):
+                self.skipTest("没有可用的 CJK 字体")
+
+        self.assertLessEqual(renderer.cache_stats()["entries"], 2)
+
+    def test_clear_cache_resets_stats(self):
+        renderer = make_renderer()
+        if not renderer.render("清空缓存测试"):
+            self.skipTest("没有可用的 CJK 字体")
+        renderer.clear_cache()
+
+        self.assertEqual(renderer.cache_stats()["entries"], 0)
+        self.assertEqual(renderer.cache_stats()["bytes"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

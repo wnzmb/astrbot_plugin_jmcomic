@@ -4,8 +4,11 @@
 失败时返回 None，由发送层回退为文本（并继续做敏感词转拼音）。
 """
 
+import hashlib
 import io
 import re
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 from astrbot.api import logger
@@ -56,13 +59,23 @@ class TextImageRenderer:
     BACKGROUND = (255, 255, 255)
     FOREGROUND = (32, 32, 32)
     ACCENT = (228, 228, 228)
+    # 内容寻址的内存 LRU：相同文本只渲染一次；进程重启即释放
+    CACHE_VERSION = 1
+    CACHE_MAX_ENTRIES = 64
+    CACHE_MAX_BYTES = 64 * 1024 * 1024
 
     def __init__(self, settings):
         self.settings = settings
         self._font = None
         self._font_path = None
+        self._font_mtime_ns = 0
         self._font_checked = False
         self._warned = False
+        self._cache = OrderedDict()
+        self._cache_bytes = 0
+        self._cache_lock = threading.Lock()
+        self._cache_hits = 0
+        self._cache_misses = 0
 
     def enabled(self):
         return bool(getattr(self.settings, "output_image", False))
@@ -97,6 +110,10 @@ class TextImageRenderer:
                     continue
                 self._font = ImageFont.truetype(path, self.FONT_SIZE)
                 self._font_path = path
+                try:
+                    self._font_mtime_ns = Path(path).stat().st_mtime_ns
+                except OSError:
+                    self._font_mtime_ns = 0
                 logger.info(f"文本转图片字体: {path}")
                 return self._font
             except Exception as e:
@@ -151,6 +168,62 @@ class TextImageRenderer:
         image.save(buffer, format="PNG", optimize=True)
         return buffer.getvalue()
 
+    def _cache_key(self, text):
+        raw = "|".join(
+            [
+                str(self.CACHE_VERSION),
+                str(self.WIDTH),
+                str(self.FONT_SIZE),
+                str(self.LINE_HEIGHT),
+                str(self._font_path or ""),
+                str(self._font_mtime_ns),
+                str(text),
+            ]
+        )
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def clear_cache(self):
+        with self._cache_lock:
+            self._cache.clear()
+            self._cache_bytes = 0
+            self._cache_hits = 0
+            self._cache_misses = 0
+
+    def cache_stats(self):
+        with self._cache_lock:
+            return {
+                "entries": len(self._cache),
+                "bytes": self._cache_bytes,
+                "hits": self._cache_hits,
+                "misses": self._cache_misses,
+            }
+
+    def _cache_get(self, key):
+        with self._cache_lock:
+            images = self._cache.get(key)
+            if images is None:
+                self._cache_misses += 1
+                return None
+            self._cache.move_to_end(key)
+            self._cache_hits += 1
+            return images
+
+    def _cache_put(self, key, images):
+        size = sum(len(png) for png in images)
+        if size <= 0 or size > self.CACHE_MAX_BYTES:
+            return
+        with self._cache_lock:
+            if key in self._cache:
+                return
+            self._cache[key] = images
+            self._cache_bytes += size
+            while (
+                len(self._cache) > self.CACHE_MAX_ENTRIES
+                or self._cache_bytes > self.CACHE_MAX_BYTES
+            ):
+                _old_key, old_images = self._cache.popitem(last=False)
+                self._cache_bytes -= sum(len(png) for png in old_images)
+
     def render(self, text):
         """返回 PNG bytes 列表；不可渲染时返回 None。"""
         if not self.enabled() or not text or not str(text).strip():
@@ -158,6 +231,11 @@ class TextImageRenderer:
         font = self._load_font()
         if font is None:
             return None
+        text = str(text)
+        key = self._cache_key(text)
+        cached = self._cache_get(key)
+        if cached is not None:
+            return cached
         try:
             prepared = self._prepare_text(text)
             lines = self._wrap(prepared, font)
@@ -175,7 +253,9 @@ class TextImageRenderer:
                 if len(last) >= per_page:
                     last = last[:-1]
                 last.append("…（内容过长，已截断）")
-            return [self._render_page(page, font) for page in pages]
+            images = [self._render_page(page, font) for page in pages]
+            self._cache_put(key, images)
+            return images
         except Exception as e:
             logger.warning(f"文本转图片失败，回退文本输出: {e}")
             return None
