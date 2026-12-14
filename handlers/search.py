@@ -102,7 +102,8 @@ class SearchHandler:
                 "用法：\n"
                 "  /jms <关键词>\n"
                 "  /jms <关键词> 2\n"
-                "  /jms <关键词> mv   (mv=最多浏览, tf=最多收藏)"
+                "  /jms <关键词> mv\n"
+                "排序：mr 最新 / mv 最多浏览 / mp 最多页数 / tf 最多收藏 / tr 评分 / md 评论"
             )
             return
 
@@ -131,7 +132,10 @@ class SearchHandler:
             return
         args = event.message_str.split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/jma <作者名>")
+            yield self.messaging.plain(event,
+                "用法：/jma <作者名> [页码] [排序]\n"
+                "示例：/jma 甘诘留太 或 /jma 甘诘留太 2 mv"
+            )
             return
 
         try:
@@ -153,7 +157,10 @@ class SearchHandler:
             return
         args = event.message_str.split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/jmt <标签名>")
+            yield self.messaging.plain(event,
+                "用法：/jmt <标签名> [页码] [排序]\n"
+                "示例：/jmt 汉化 或 /jmt 汉化 2 mv"
+            )
             return
 
         try:
@@ -177,7 +184,10 @@ class SearchHandler:
             return
         args = event.message_str.split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/jmr <角色名>")
+            yield self.messaging.plain(event,
+                "用法：/jmr <角色名> [页码] [排序]\n"
+                "示例：/jmr 仪玄 或 /jmr 仪玄 2 mv"
+            )
             return
 
         try:
@@ -199,7 +209,10 @@ class SearchHandler:
             return
         args = event.message_str.split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/jmw <原作名>")
+            yield self.messaging.plain(event,
+                "用法：/jmw <原作名> [页码] [排序]\n"
+                "示例：/jmw 绝区零 或 /jmw 绝区零 2 mv"
+            )
             return
 
         try:

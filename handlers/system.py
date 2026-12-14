@@ -263,6 +263,7 @@ class SystemHandler:
             reply += (
                 "\n💡 API 客户端会自动选择最快域名并更新；"
                 "HTML 客户端可在配置中填写可用域名\n"
+                "   手动刷新：/jmdomain refresh（管理员/号主）"
             )
 
             yield self.messaging.plain(event, reply)

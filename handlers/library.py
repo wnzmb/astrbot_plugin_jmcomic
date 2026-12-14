@@ -81,7 +81,9 @@ class LibraryHandler:
 
             if not page_items:
                 self.pagination.clear(event)
-                yield self.messaging.plain(event, "没有更多了")
+                yield self.messaging.plain(
+                    event, f"第{qq_page}页没有更多了，请返回前面的页码查看。"
+                )
                 return
 
             results = []
@@ -140,12 +142,12 @@ class LibraryHandler:
                 return
             data = await self.history_service.load_async()
             if not data:
-                yield self.messaging.plain(event, "还没有任何下载记录")
+                yield self.messaging.plain(event, "还没有任何成员的下载记录。")
                 return
             page_size = 10
             active_users = [(uid, items) for uid, items in data.items() if items]
             if not active_users:
-                yield self.messaging.plain(event, "还没有任何下载记录")
+                yield self.messaging.plain(event, "还没有任何成员的下载记录。")
                 return
             total_users = len(active_users)
             total_records = sum(len(items) for _uid, items in active_users)
@@ -205,7 +207,9 @@ class LibraryHandler:
 
         history = await self.history_service.get_user_async(user_id)
         if not history:
-            yield self.messaging.plain(event, "还没有下载记录")
+            yield self.messaging.plain(
+                event, "还没有下载记录；下载完成后会自动保存在这里。"
+            )
             return
 
         page_size = self.settings.per_page
@@ -312,7 +316,7 @@ class LibraryHandler:
 
             # 0 条评论不是“超页”，优先显示自然文案
             if page_count == 0:
-                yield self.messaging.plain(event, "还没有评论")
+                yield self.messaging.plain(event, "这本漫画还没有评论。")
                 return
 
             # 请求页码超过总页数时，上游会重复返回第一页内容，这里直接拦截
@@ -331,7 +335,7 @@ class LibraryHandler:
                         f"🔙 上一页：/jmc {album_id} {page_num - 1}"
                     )
                 else:
-                    yield self.messaging.plain(event, "还没有评论")
+                    yield self.messaging.plain(event, "这本漫画还没有评论。")
                 return
 
             id_to_name = {}

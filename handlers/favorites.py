@@ -55,7 +55,10 @@ class FavoritesHandler:
                 return
             _, album_id = self.selection.normalize_target(args[2])
             if not album_id.isdigit() or int(album_id) <= 0:
-                yield self.messaging.plain(event, f"❌ 漫画ID必须是大于 0 的数字：{args[2]}")
+                yield self.messaging.plain(event,
+                    f"❌ 漫画ID必须是大于 0 的数字：{args[2]}\n"
+                    f"示例：/jmfav {operation} 123456"
+                )
                 return
         elif operation in ("mk", "new", "create"):
             if len(args) < 3:
@@ -73,7 +76,10 @@ class FavoritesHandler:
                 yield self.messaging.plain(event, "用法：/jmfav rename <文件夹id> <新名称>")
                 return
             if not re.fullmatch(r"\d+", args[2]) or int(args[2]) <= 0:
-                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}")
+                yield self.messaging.plain(event,
+                    f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}\n"
+                    "先发 /jmfav 查看现有文件夹ID"
+                )
                 return
             folder_id = str(int(args[2]))
             folder_name = " ".join(args[3:]).strip()
@@ -85,7 +91,10 @@ class FavoritesHandler:
                 yield self.messaging.plain(event, "用法：/jmfav rm <文件夹id>\n注意：服务端只允许删除空收藏夹")
                 return
             if not re.fullmatch(r"\d+", args[2]) or int(args[2]) <= 0:
-                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}")
+                yield self.messaging.plain(event,
+                    f"❌ 文件夹ID必须是大于 0 的数字：{args[2]}\n"
+                    "先发 /jmfav 查看现有文件夹ID"
+                )
                 return
             folder_id = str(int(args[2]))
         elif operation in ("mv", "move"):
@@ -94,10 +103,16 @@ class FavoritesHandler:
                 return
             _, move_album_id = self.selection.normalize_target(args[2])
             if not move_album_id.isdigit() or int(move_album_id) <= 0:
-                yield self.messaging.plain(event, f"❌ 漫画ID必须是大于 0 的数字：{args[2]}")
+                yield self.messaging.plain(event,
+                    f"❌ 漫画ID必须是大于 0 的数字：{args[2]}\n"
+                    "示例：/jmfav mv 123456 <文件夹id>"
+                )
                 return
             if not re.fullmatch(r"\d+", args[3]) or int(args[3]) <= 0:
-                yield self.messaging.plain(event, f"❌ 文件夹ID必须是大于 0 的数字：{args[3]}")
+                yield self.messaging.plain(event,
+                    f"❌ 文件夹ID必须是大于 0 的数字：{args[3]}\n"
+                    "先发 /jmfav 查看现有文件夹ID"
+                )
                 return
             folder_id = str(int(args[3]))
         elif operation == "export":
@@ -220,7 +235,7 @@ class FavoritesHandler:
                     if list_fid not in {fid for fid, _name in folders}:
                         yield self.messaging.plain(event,
                             f"❌ 找不到收藏夹 [ID:{list_fid}]，"
-                            "/jmfav 查看现有夹"
+                            "先发 /jmfav 查看现有文件夹ID"
                         )
                         return
                     fname = next(
@@ -302,7 +317,7 @@ class FavoritesHandler:
                 folder_map = {fid: fname for fid, fname in folders}
                 if folder_id not in folder_map:
                     yield self.messaging.plain(event,
-                        f"❌ 找不到收藏夹 [ID:{folder_id}]，/jmfav 查看现有夹"
+                        f"❌ 找不到收藏夹 [ID:{folder_id}]，先发 /jmfav 查看现有文件夹ID"
                     )
                     return
                 folder_name = self.text.safe_text(
@@ -412,7 +427,7 @@ class FavoritesHandler:
             (fname for fid, fname in folders if fid == folder_id), None
         )
         if old_name is None:
-            return f"❌ 找不到收藏夹 [ID:{folder_id}]，请先 /jmfav 确认 FID"
+            return f"❌ 找不到收藏夹 [ID:{folder_id}]，先发 /jmfav 查看现有文件夹ID"
         if str(name).strip() == str(old_name).strip():
             return f"ℹ️ 收藏夹 [ID:{folder_id}] 名称未变化"
         duplicate = next(

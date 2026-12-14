@@ -93,7 +93,10 @@ class DownloadHandler:
         user_id = str(event.get_sender_id())
         tasks = self.progress.tasks(user_id)
         if not tasks:
-            yield self.messaging.plain(event, "当前没有正在进行的下载")
+            yield self.messaging.plain(
+                event,
+                "当前没有正在进行的下载；发送 /jm <漫画id> 可以开始下载。",
+            )
             return
         for task in tasks:
             task.cancel()
@@ -124,7 +127,11 @@ class DownloadHandler:
             return
         state = self.progress.get_active(event.get_sender_id())
         if not state:
-            yield self.messaging.plain(event, "当前还没有下载")
+            yield self.messaging.plain(
+                event,
+                "当前没有正在进行的下载；发送 /jm <漫画id> 开始下载，"
+                "下载中可用 /jmnow 查看进度。",
+            )
             return
 
         album_id, done, total = self._resolve_progress(state)
