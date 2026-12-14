@@ -10,8 +10,9 @@ import astrbot.api.message_components as Comp
 from .text_image import TextImageRenderer
 
 
-# 账号类命令不经过全局敏感词转换，避免把用户 ID/账号信息误处理
-ACCOUNT_COMMANDS = {"jmcheckin", "jmme", "jmfav", "jmwhoami"}
+# 账号类命令不经过全局敏感词转换，避免把用户 ID/账号信息误处理。
+# jmfav 不在其中：收藏标题属于内容，必须走敏感词替换。
+ACCOUNT_COMMANDS = {"jmcheckin", "jmme", "jmwhoami"}
 
 # 内容型命令：开启图片模式后，较长结果渲染为图片；短状态仍走文本
 IMAGE_COMMANDS = {
@@ -20,6 +21,10 @@ IMAGE_COMMANDS = {
     "jmfav", "jmsub",
 }
 IMAGE_MIN_CHARS = 80
+TEXT_PREFIXES = (
+    "⚠️", "⚠", "❌", "ℹ️", "ℹ", "💡", "✅", "⏹️", "📊",
+    "用法：", "当前",
+)
 
 
 class MessagingService:
@@ -48,14 +53,29 @@ class MessagingService:
 
     def _force_text(self, event, command):
         """写操作/短确认不转图，保持文本反馈。"""
+        sub = self._subcommand(event)
         if command == "jmfav":
-            return self._subcommand(event) in {
+            # 纯 jmfav 只列文件夹；写操作反馈也走文本
+            if not sub:
+                return True
+            return sub in {
                 "mk", "new", "create", "rename", "ren",
                 "rm", "mv", "move", "add", "del", "export",
             }
         if command == "jmsub":
-            return self._subcommand(event) in {"add", "del"}
+            # 订阅入口 / add / del 都是短反馈，只有 list 可能转图
+            return sub != "list"
         return False
+
+    @staticmethod
+    def _looks_like_prompt(text):
+        """错误/用法/确认/状态类提示一律文本，便于复制与排查。"""
+        stripped = str(text or "").lstrip()
+        if not stripped:
+            return False
+        if stripped.startswith(TEXT_PREFIXES):
+            return True
+        return "用法：" in stripped[:120]
 
     def should_render_image(self, command, text):
         if not self.image_enabled() or not text:
@@ -79,7 +99,11 @@ class MessagingService:
     def build_chain(self, command, text, force_text=False):
         """给直发路径用：返回 MessageChain 的组件列表（Plain 或 Image）。"""
         text = "" if text is None else str(text)
-        if not force_text and self.should_render_image(command, text):
+        if (
+            not force_text
+            and not self._looks_like_prompt(text)
+            and self.should_render_image(command, text)
+        ):
             components = self._image_components(text)
             if components:
                 return components
@@ -97,8 +121,10 @@ class MessagingService:
 
     def plain(self, event, text):
         command = self.command_name(event)
-        if not self._force_text(event, command) and self.should_render_image(
-            command, text
+        if (
+            not self._force_text(event, command)
+            and not self._looks_like_prompt(text)
+            and self.should_render_image(command, text)
         ):
             components = self._image_components(text)
             if components:

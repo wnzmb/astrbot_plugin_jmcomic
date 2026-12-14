@@ -218,6 +218,7 @@ class DownloadRunner:
                 stage="downloading",
             )
             album_dir = None
+            partial_download = False
             # 选章/单章先找已有漫画目录，便于复用已有图片缓存
             if album_id and not (kind == "album" and not expr):
                 album_dir = self.cache.find_album_dir(album_id)
@@ -241,6 +242,7 @@ class DownloadRunner:
                 if album_dir is None:
                     failed.append(raw)
                     continue
+                partial_download = bool(holder.get("partial"))
                 self.progress.update(
                     user_id, done=selected_total, total=selected_total, stage="packaging"
                 )
@@ -277,6 +279,7 @@ class DownloadRunner:
                             photo, album_dir, max_page=max_page
                         )
                     except Exception as e:
+                        partial_download = True
                         yield self.messaging.plain(event,
                             f"❌ 第{original_index}话下载失败：{e}"
                         )
@@ -296,6 +299,7 @@ class DownloadRunner:
                     chapters,
                     album_dir,
                     selected_photos=[photo for _index, photo, _range in selected],
+                    allow_cache_pages=(not expr and not partial_download),
                 )
                 album_title = self.catalog.album_display_title(album, album_dir) or album_title
 

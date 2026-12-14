@@ -176,6 +176,20 @@ class PageUnitTotalTest(unittest.TestCase):
 
         self.assertEqual(len(units), 1)
         self.assertEqual(units[0].total, 1390)
+
+    def test_partial_failure_keeps_suffix_with_page_count_only(self):
+        """BUG-042：page_arr 缺失但 page_count 为服务端真值时，仍需标 partial。"""
+        service = SelectionService(
+            SimpleNamespace(pdf_page_limit=100), FakeChapterCache(48), None
+        )
+        photo = SimpleNamespace(photo_id="1", page_arr=None, page_count=1390)
+
+        units = service.expand_page_units([(1, photo, (1, 50))], None, 100)
+
+        self.assertEqual(len(units), 1)
+        self.assertEqual(units[0].total, 1390)
+        self.assertTrue(units[0].partial)
+        self.assertEqual((units[0].start, units[0].end), (1, 48))
         self.assertTrue(units[0].partial)
 
     def test_whole_short_chapter_is_not_partial(self):

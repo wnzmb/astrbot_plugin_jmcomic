@@ -126,6 +126,7 @@ class CatalogService:
         if not getattr(photo, "name", "") and getattr(detail, "name", ""):
             photo.name = detail.name
         photo.page_count = count
+        photo._page_count_from_cache = False
         return photo_id, count, position
 
     async def _fetch_page_count(self, client, photo, position):
@@ -175,6 +176,7 @@ class CatalogService:
                 if count > 0:
                     # 只用于展示，不伪造 page_arr，避免影响整本总页数累加
                     photo.page_count = count
+                    photo._page_count_from_cache = True
             if count > 0:
                 counts[photo_id] = count
             else:
@@ -301,8 +303,12 @@ class CatalogService:
 
     # ========== metadata 落盘 ==========
     def save_target_metadata(self, album, album_id, chapters, album_dir,
-                             selected_photos=None):
-        """把漫画/章节标题写入缓存目录，供打包和缺标题兜底使用"""
+                             selected_photos=None, allow_cache_pages=True):
+        """把漫画/章节标题写入缓存目录，供打包和缺标题兜底使用
+
+        allow_cache_pages: 整本完整下载时允许用缓存图片数兜底页数；
+        页段下载/部分失败时必须关闭，避免把半成品页数写进 metadata（BUG-041）。
+        """
         if album_dir is None:
             return
         all_chapters = list(chapters or [])
@@ -404,9 +410,23 @@ class CatalogService:
                 photo, index, folder, album_dir
             )
             page_arr = getattr(photo, "page_arr", None)
-            page_count = len(page_arr) if page_arr else len(self.cache.chapter_images(folder))
+            page_count = 0
+            try:
+                if page_arr:
+                    page_count = len(page_arr)
+            except TypeError:
+                page_count = 0
+            if page_count <= 0 and not getattr(
+                photo, "_page_count_from_cache", False
+            ):
+                try:
+                    page_count = int(getattr(photo, "page_count", 0) or 0)
+                except (TypeError, ValueError):
+                    page_count = 0
+            if page_count <= 0 and allow_cache_pages:
+                page_count = len(self.cache.chapter_images(folder))
             raw_chapter_title = str(getattr(photo, "name", "") or "")
-            self.cache.write_metadata(folder, {
+            chapter_data = {
                 "schema": 1,
                 "album_id": album_id,
                 "album_title": title,
@@ -415,16 +435,22 @@ class CatalogService:
                 "index": index,
                 "title": raw_chapter_title,
                 "title_display": chapter_title,
-                "page_count": page_count,
                 "updated_at": datetime.now().isoformat(timespec="seconds"),
-            })
+            }
+            if page_count > 0:
+                chapter_data["page_count"] = page_count
+            self.cache.write_metadata(folder, chapter_data)
             for item in chapter_items:
                 if item.get("photo_id") != photo_id:
                     continue
                 if raw_chapter_title:
                     item["title"] = raw_chapter_title
                 item["title_display"] = chapter_title
-                item["page_count"] = page_count
+                if page_count > 0:
+                    item["page_count"] = page_count
+                else:
+                    # 页数不可信时移除旧值，避免继续污染展示与完整性判断
+                    item.pop("page_count", None)
                 album_items_changed = True
                 break
 

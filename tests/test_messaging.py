@@ -89,6 +89,60 @@ class MessagingImageTest(unittest.TestCase):
         self.assertEqual(result[0], "plain")
         self.assertEqual(renderer.calls, [])
 
+    def test_subscription_entry_stays_text(self):
+        service, renderer = make_service()
+        text = "已订阅 JM123\n当前 172 话，后台每 1 小时检查一次"
+        result = service.plain(FakeEvent("/jmsub 123"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_subscription_list_can_render_image(self):
+        service, renderer = make_service()
+        text = "🔔 当前订阅\n1. JM123 标题\n2. JM456 标题"
+        result = service.plain(FakeEvent("/jmsub list"), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_error_and_usage_prompts_stay_text(self):
+        service, renderer = make_service()
+        text = "⚠️ 页码必须是大于 0 的整数\n用法：/jms <关键词> [页码] [排序]"
+        result = service.plain(FakeEvent("/jms 纯爱 0"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_chapter_id_hint_stays_text(self):
+        service, renderer = make_service()
+        text = "❌ JM275013 看起来是章节ID\n请改用父本 JM43164 或 /jmv 43164"
+        result = service.plain(FakeEvent("/jmv 275013"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_plain_jmfav_stays_text(self):
+        service, renderer = make_service()
+        text = "⭐ 我的收藏夹文件夹：\n\n  📁 [ID:1] 测试夹\n\n💡 用法提示"
+        result = service.plain(FakeEvent("/jmfav"), text)
+
+        self.assertEqual(result[0], "plain")
+        self.assertEqual(renderer.calls, [])
+
+    def test_jmfav_list_can_render_image(self):
+        service, renderer = make_service()
+        text = "⭐ 未分组收藏 [ID:0]（共5本）\n1. [JM1] 巨乳标题"
+        result = service.plain(FakeEvent("/jmfav list 0"), text)
+
+        self.assertEqual(result[0], "chain")
+        self.assertEqual(len(renderer.calls), 1)
+
+    def test_jmfav_text_is_masked(self):
+        service, _renderer = make_service()
+        event = FakeEvent("/jmfav list 0")
+
+        self.assertEqual(service.output_text(event, "巨乳"), "juru")
+
     def test_renderer_failure_falls_back_to_text(self):
         service, _renderer = make_service(renderer=FakeRenderer(result=None))
         text = "全站搜索：巨乳（最新）\n1. [JM1] 巨乳标题\n2. [JM2] 第二本"

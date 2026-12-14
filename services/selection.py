@@ -428,10 +428,16 @@ class SelectionService:
                 result.append((index, photo, page_range))
                 continue
             if start > total:
-                notes.append(f"第{index}话只有{total}页，页码 {start} 超出范围，已忽略该话")
+                notes.append(
+                    f"第{index}话当前缓存只有{total}页（可能下载失败），"
+                    f"页码 {start} 超出范围，已忽略该话"
+                )
                 continue
             if end is not None and end > total:
-                notes.append(f"第{index}话只有{total}页，结束页已调整为{total}")
+                notes.append(
+                    f"第{index}话当前缓存只有{total}页（可能下载失败），"
+                    f"结束页已调整为{total}"
+                )
                 end = total
             if end is not None and end < start:
                 start, end = end, start

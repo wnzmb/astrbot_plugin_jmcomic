@@ -107,3 +107,117 @@ class ChapterAlbumDetectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeMetaCache:
+    """内存 metadata/cache，用于验证 save_target_metadata 的页数写入。"""
+
+    def __init__(self):
+        self.data = {}
+        self.image_count = 0
+
+    def read_metadata(self, folder):
+        return dict(self.data.get(str(folder), {}))
+
+    def write_metadata(self, folder, data):
+        self.data[str(folder)] = dict(data)
+        return True
+
+    def chapter_dir(self, photo, album_dir=None):
+        return Path(str(album_dir)) / str(photo.photo_id)
+
+    def chapter_images(self, folder):
+        return [
+            Path(folder) / f"{index:05}.jpg"
+            for index in range(1, self.image_count + 1)
+        ]
+
+    @staticmethod
+    def known_photo_position(photo, folder=None, album_dir=None):
+        return None
+
+
+class FakeMetaText:
+    @staticmethod
+    def safe_text(value, _convert=False):
+        return str(value)
+
+
+class MetadataPageCountTest(unittest.TestCase):
+    def _service(self, cache):
+        settings = SimpleNamespace(convert_title=False)
+        return CatalogService(settings, cache, FakeMetaText())
+
+    def _photo(self, page_count=0, from_cache=False):
+        photo = SimpleNamespace(
+            photo_id="1", name="第1话", page_arr=None, page_count=page_count
+        )
+        if from_cache:
+            photo._page_count_from_cache = True
+        return photo
+
+    def test_partial_download_does_not_overwrite_page_count(self):
+        cache = FakeMetaCache()
+        cache.image_count = 48
+        album_dir = Path("/fake/album")
+        cache.data[str(album_dir)] = {
+            "chapters": [{"photo_id": "1", "page_count": 1390}]
+        }
+        cache.data[str(album_dir / "1")] = {"page_count": 1390}
+
+        self._service(cache).save_target_metadata(
+            None, "43164", [self._photo()], album_dir,
+            selected_photos=[self._photo()], allow_cache_pages=False,
+        )
+
+        chapter = cache.read_metadata(album_dir / "1")
+        album = cache.read_metadata(album_dir)
+        self.assertNotIn("page_count", chapter)
+        self.assertNotIn("page_count", album["chapters"][0])
+
+    def test_server_page_count_is_kept(self):
+        cache = FakeMetaCache()
+        album_dir = Path("/fake/album")
+
+        self._service(cache).save_target_metadata(
+            None, "43164", [self._photo(page_count=1390)], album_dir,
+            selected_photos=[self._photo(page_count=1390)],
+            allow_cache_pages=False,
+        )
+
+        self.assertEqual(
+            cache.read_metadata(album_dir / "1")["page_count"], 1390
+        )
+
+    def test_full_download_can_use_cached_image_count(self):
+        cache = FakeMetaCache()
+        cache.image_count = 48
+        album_dir = Path("/fake/album")
+
+        self._service(cache).save_target_metadata(
+            None, "43164", [self._photo()], album_dir,
+            selected_photos=[self._photo()], allow_cache_pages=True,
+        )
+
+        self.assertEqual(
+            cache.read_metadata(album_dir / "1")["page_count"], 48
+        )
+
+    def test_cache_derived_count_is_not_trusted_for_segment(self):
+        cache = FakeMetaCache()
+        cache.image_count = 48
+        album_dir = Path("/fake/album")
+        photo = self._photo(page_count=48, from_cache=True)
+
+        self._service(cache).save_target_metadata(
+            None, "43164", [photo], album_dir,
+            selected_photos=[photo], allow_cache_pages=False,
+        )
+
+        self.assertNotIn(
+            "page_count", cache.read_metadata(album_dir / "1")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
