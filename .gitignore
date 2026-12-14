@@ -9,6 +9,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .tox/
+.playwright-mcp/
 
 # 覆盖率与本地日志
 .coverage
