@@ -84,6 +84,7 @@ class SearchService:
         try:
             total = None
             totals = []
+            single_page_items = []
             if self.settings.dual_search:
                 # 搜两次：原词 + 繁体词，合并去重，适配半简半繁标题
                 import zhconv
@@ -96,7 +97,9 @@ class SearchService:
                     page_total = getattr(page, 'total', None)
                     if page_total is not None:
                         totals.append(int(page_total))
-                    all_items.extend(list(page.iter_id_title_tag()))
+                    items = list(page.iter_id_title_tag())
+                    single_page_items.append(len(items))
+                    all_items.extend(items)
                 if totals:
                     total = max(totals)
                 # 去重
@@ -111,6 +114,7 @@ class SearchService:
                 page = await asyncio.to_thread(search_method, query, web_page, order_by)
                 total = getattr(page, 'total', None)
                 all_items = list(page.iter_id_title_tag())
+                single_page_items.append(len(all_items))
             start = offset_in_web_page
             end = start + PER_QQ_PAGE
             page_items = all_items[start:end]
@@ -125,6 +129,20 @@ class SearchService:
             # BUG-036：HTML 镜像搜索页不暴露总数，`JmSearchPage.total` 恒为 0，
             # 但 items 有真实条目。0 只能视为「总数未知」，不能据此判无结果。
             if total_int is not None and total_int <= 0:
+                total_int = None
+            # BUG-048：jmcomic 2.7.16 起，HTML 解析不到总数节点时会把
+            # total 兜底成「本页条目数」（`_parse_html_album_page`）。
+            # 这个值不是真实总数，若当真实值用，第 9 页起会被误判越界
+            # （total=80 → max_page=8）。仅 HTML 客户端做该识别，避免误伤
+            # API 下「真实总数恰好等于一页」的情况；双搜时条目数会翻倍，
+            # 因此用单页计数比较。
+            if (
+                total_int is not None
+                and str(getattr(self.settings, "client_type", "")) == "html"
+                and single_page_items
+                and max(single_page_items) >= PER_WEB_PAGE
+                and total_int == max(single_page_items)
+            ):
                 total_int = None
             if total_int is not None:
                 max_page = math.ceil(total_int / PER_QQ_PAGE)

@@ -12,9 +12,10 @@ from astrbot_plugin_jmcomic.services.search import SearchService  # noqa: E402
 
 
 class FakeSettings:
-    def __init__(self, per_page=10, dual_search=False):
+    def __init__(self, per_page=10, dual_search=False, client_type="api"):
         self.per_page = per_page
         self.dual_search = dual_search
+        self.client_type = client_type
         self.order_map = {"mv": "最新"}
         self.convert_title = False
         self.convert_tags = False
@@ -122,6 +123,42 @@ class SearchRenderTest(unittest.TestCase):
 
     def test_known_total_still_shows_total(self):
         messages, _ = self.render(FakePage(5, make_items(5)))
+
+        reply = messages[-1]
+        self.assertIn("共5条", reply)
+        self.assertNotIn("下一页", reply)
+
+    def test_bug_048_html_fallback_total_does_not_cap_pages(self):
+        """BUG-048：2.7.16 把 total 兜底成本页条目数，不能当真实总数。
+
+        HTML 下 80 条满页 + total=80 时，真实结果可能远多于 80；
+        若当真实值用，第 9 页会被误判越界。
+        """
+        self.service.settings.client_type = "html"
+        messages, _ = self.render(FakePage(80, make_items(80)), qq_page=9)
+
+        reply = messages[-1]
+        self.assertNotIn("最多8页", reply)
+        self.assertIn("[JM", reply)
+
+    def test_bug_048_api_real_total_equal_to_page_size_is_kept(self):
+        """API 模式下 total 就是真实总数，即使恰好等于 80 也不能当未知。"""
+        self.service.settings.client_type = "api"
+        messages, _ = self.render(FakePage(80, make_items(80)), qq_page=9)
+
+        self.assertIn("共80条，最多8页", messages[-1])
+
+    def test_bug_048_html_real_total_is_kept(self):
+        """HTML 下能解析到真实总数时（不等于本页条目数）照常生效。"""
+        self.service.settings.client_type = "html"
+        messages, _ = self.render(FakePage(12345, make_items(80)), qq_page=9)
+
+        self.assertIn("共12345条", messages[-1])
+
+    def test_bug_048_html_short_page_keeps_fallback_total(self):
+        """本页不满 80 条时，total=本页条目数就是真实值，不能丢。"""
+        self.service.settings.client_type = "html"
+        messages, _ = self.render(FakePage(5, make_items(5)), qq_page=1)
 
         reply = messages[-1]
         self.assertIn("共5条", reply)
