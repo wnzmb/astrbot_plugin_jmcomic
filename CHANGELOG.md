@@ -1,5 +1,35 @@
 # 更新日志
 
+## v0.7.50 - 2026-12-23
+
+### ⬆️ 适配 jmcomic 2.7.17
+
+- 上游 `src/jmcomic` 有 10 个文件改动，主体是**新增能力**：元数据导出（新模块 `jm_metadata.py`）、`download.cover` / `download.progress` / `dir_rule.replace` / `download.image.allowed_suffix` 四个快捷配置、CLI `--json`
+- **无破坏性变更，插件逻辑代码未改**。契约测试 18 项、全量 242 项在 2.7.17 下均通过
+- 逐项核对：下载器 5 个钩子签名未变；`download_album_async` / `download_photo_async` / `new_async_downloader` 签名未变；`JmProgressDownloader` 继承 2.7.17 基类可正常实例化；`option.auth` / `login_with_option_auth` 未变
+
+### 🔍 兼容性核对（结论：不需要改代码）
+
+| 风险点 | 结论 |
+|---|---|
+| `jm_metadata` 顶层 `import *`，且模块内无条件 `import yaml` | `requirements.txt` 已声明 `PyYAML>=6.0`；backend 与 `data\site-packages` 均为 6.0.3 |
+| `JmOption.__init__` 新增 `check_plugins_dependencies()` | 有效插件列表为空 → 空转，不 pip 安装、不抛异常 |
+| `_absorb_legacy_inline_plugins()` 可能 `pop('after_init')` | 插件从不配置 `replace_path_string` / `image_suffix_filter`，实测 key 保持为 `[]`；读取点本就在 `try/except` 内 |
+| `_dispatch_feature()` 新增 `_require_feature_context()` | 有 `_feature_list == []` 前置守卫；插件不传 `extra`，永远早退 |
+| `_dispatch_plugin()` 改用 `get_effective_plugins()` | 三个快捷项均为 `None`，隐式插件为空，行为与 2.7.16 等价 |
+| `DirRule` 新增 `replace` 位置参数 | 插件只用字典传 `rule` / `base_dir` / `normalize_zh`，由 `construct` 深度合并 |
+| `common.py` YAML 改模块级导入 + C 加速 | 插件不直接读写 yaml，无影响 |
+
+### 📚 文档
+- `docs/jmcomic-CHANGELOG.md` 快照更新到 2.7.17（SHA256 与上游一致）
+- `docs/上游能力与插件选型.md` 耦合清单 14 → 18 项；新增 §4.2.2「2.7.17 新增能力评估」（元数据导出 / 封面 / 进度条 / 目录替换 / 后缀过滤 / CLI `--json` 均不接）
+- `docs/版本与缺陷记录.md` 新增 §60（变更范围、逐项核对、结构性冒烟）
+
+### 🧪 测试
+- 契约测试 18 项、全量 **242 项 unittest** 通过（2.7.17；2.7.11 跳过 1 项契约）
+- 结构性冒烟 12 项通过：下载器子类实例化、5 个钩子齐全、`_dispatch_feature` 空列表早退、无 task context + 非空 `extra` 正确报错
+- `ruff` / `compileall` 通过
+
 ## v0.7.49 - 2026-12-15
 
 ### ⬆️ 适配 jmcomic 2.7.16
