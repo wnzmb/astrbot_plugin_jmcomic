@@ -52,6 +52,13 @@ class TextTest(unittest.TestCase):
         self.assertEqual(self.service.safe_text("巨乳"), "巨乳")
         self.assertIn("juru", self.service.safe_filename("巨乳.pdf"))
 
+    def test_safe_filename_never_exceeds_max_len(self):
+        """空名或全非法字符时，兜底名 `untitled` 也必须受 max_len 约束。"""
+        for name in ("", "///", "***", "   "):
+            result = self.service.safe_filename(name, max_len=4)
+            self.assertTrue(result)
+            self.assertLessEqual(len(result), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

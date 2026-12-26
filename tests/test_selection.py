@@ -236,5 +236,34 @@ class PageUnitTotalTest(unittest.TestCase):
         self.assertEqual(clamped.total, 10)
         self.assertFalse(clamped.partial)
 
+
+class ResumeExprTest(unittest.TestCase):
+    """BUG-049：续传表达式不能丢掉「一张图都没下到」的章节。
+
+    未下载的章节页段是 1..0，`merge_page_ranges` 会把它规范化成空列表，
+    旧实现因此跳过整个章节，用户照着提示重跑也补不回来。
+    """
+
+    def setUp(self):
+        self.service = SelectionService(None, None, None)
+
+    @staticmethod
+    def _unit(index, start, end, total):
+        return PageUnit(index, SimpleNamespace(photo_id=str(index)), start, end, total)
+
+    def test_empty_chapter_is_kept_as_whole(self):
+        self.assertEqual(
+            self.service.resume_expr([[self._unit(1, 1, 0, 0)]]), "1"
+        )
+
+    def test_mixed_groups_keep_every_chapter(self):
+        groups = [[self._unit(1, 1, 0, 0), self._unit(3, 5, 10, 100)]]
+        self.assertEqual(self.service.resume_expr(groups), "1,3:005-010")
+
+    def test_page_segment_still_uses_range(self):
+        self.assertEqual(
+            self.service.resume_expr([[self._unit(3, 5, 10, 100)]]), "3:005-010"
+        )
+
 if __name__ == "__main__":
     unittest.main()

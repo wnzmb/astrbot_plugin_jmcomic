@@ -19,16 +19,6 @@ class TextService:
         except Exception:
             return text
 
-    def to_traditional(self, text):
-        """简体转繁体，用于搜索"""
-        if not text:
-            return text
-        try:
-            import zhconv
-            return zhconv.convert(text, 'zh-tw')
-        except Exception:
-            return text
-
     def sanitize_tags(self, tags):
         """敏感词替换成拼音，避免QQ审核"""
         if not self.settings.sensitive_filter:
@@ -140,4 +130,5 @@ class TextService:
             name = stripped
         for ch in '\\/:*?"<>|\n\r\t':
             name = name.replace(ch, '_')
-        return name.strip()[:max_len] or 'untitled'
+        # 兜底名也要受 max_len 约束，否则 max_len 很小时返回值会超长
+        return (name.strip() or 'untitled')[:max_len] or 'untitled'

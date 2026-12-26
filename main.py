@@ -39,7 +39,7 @@ from .services.selection import SelectionService
 from .services.subscriptions import SubscriptionService
 from .services.text import TextService
 
-@register("astrbot_plugin_jmcomic", "wnzmb", "漫画下载插件", "0.7.50")
+@register("astrbot_plugin_jmcomic", "wnzmb", "漫画下载插件", "0.7.51")
 class JmComicPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | dict[str, Any] | None = None):
         super().__init__(context)
@@ -139,7 +139,7 @@ class JmComicPlugin(Star):
         )
 
         logger.info(
-            f"JMComic 插件初始化完成 v0.7.50，客户端: {settings.client_type.upper()}，"
+            f"JMComic 插件初始化完成 v0.7.51，客户端: {settings.client_type.upper()}，"
             f"镜像站: {settings.custom_domains}，代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 
@@ -353,6 +353,11 @@ class JmComicPlugin(Star):
             )
 
     async def terminate(self):
+        # 配额计数在内存里合并落盘，退出前必须刷一次，否则最后一批发送记录丢失
+        try:
+            await asyncio.to_thread(self.quota.flush)
+        except Exception as e:
+            logger.debug(f"刷新发送限额状态失败: {e}")
         tasks = [self.state.subscribe_task, self.state.domain_refresh_task]
         self.state.subscribe_task = None
         self.state.domain_refresh_task = None

@@ -442,10 +442,14 @@ class JmClientManager:
             logger.info("跳过域名刷新：已显式配置 domain")
             return False
         now = time.monotonic()
+        # `_domain_refresh_at == 0.0` 表示「从未刷新过」，不能参与冷却计算：
+        # 机器刚启动时 `time.monotonic()` 可能只有几百秒，`now - 0.0` 会小于
+        # 冷却期（1800s），导致进程启动后前 30 分钟的首次刷新被误挡（BUG-050）。
+        last_refresh = self._domain_refresh_at or 0.0
         if (
             not force
-            and now - self._domain_refresh_at
-            < self.DOMAIN_REFRESH_COOLDOWN_SECONDS
+            and last_refresh > 0
+            and now - last_refresh < self.DOMAIN_REFRESH_COOLDOWN_SECONDS
         ):
             return False
         if not self._domain_refresh_lock.acquire(blocking=False):
@@ -576,12 +580,6 @@ class JmClientManager:
             keyword in text
             for keyword in ("401", "請先登入", "请先登入", "未登入", "未登录")
         )
-
-    def invalidate(self):
-        """客户端登录态失效时调用，下次请求会重新登录"""
-        with self._client_lock:
-            self._cached_client = None
-            self._cached_at = 0.0
 
     def configured_username(self):
         """返回配置里的登录用户名：优先 option.auth（2.7.11+），兼容旧版 login 插件。"""

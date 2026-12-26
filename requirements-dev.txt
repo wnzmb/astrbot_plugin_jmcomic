@@ -1,0 +1,3 @@
+# 开发/测试专用依赖（运行时不需要）
+# 属性测试见 tests/test_properties.py；未安装时该文件自动跳过，不影响其余测试。
+hypothesis>=6.0

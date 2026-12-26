@@ -191,8 +191,3 @@ class ProgressDownloader:
             cls._impl = type("JmProgressDownloader", (_ProgressHooks, base), {})
             cls._impl_generation = generation
         return cls._impl
-
-    # 兼容直接调用 ProgressDownloader._album_page_count(album)
-    @classmethod
-    def _album_page_count(cls, album):
-        return _ProgressHooks._album_page_count(album)

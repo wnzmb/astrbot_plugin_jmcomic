@@ -44,6 +44,24 @@ class QuotaTest(unittest.TestCase):
             self.assertEqual(quota["day_count"], 1)
             self.assertIn("今日文件", asyncio.run(service.status_text_async()))
 
+    def test_flush_persists_debounced_counts(self):
+        """计数先留在内存合并落盘；flush 之后新实例能读到，重复 flush 返回 False。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = SimpleNamespace(
+                send_state_file=Path(tmp) / "send_limits.json",
+                daily_file_limit=0,
+                hourly_file_limit=0,
+            )
+            service = FileQuotaService(settings)
+            service.record_file_send(3)
+            self.assertEqual(service.file_quota()["day_count"], 3)
+
+            self.assertTrue(service.flush())
+            self.assertFalse(service.flush())
+
+            reloaded = FileQuotaService(settings)
+            self.assertEqual(reloaded.file_quota()["day_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

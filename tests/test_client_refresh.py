@@ -274,6 +274,26 @@ class DomainRefreshTest(unittest.TestCase):
 
         self.assertEqual(calls, [])
 
+    def test_fresh_process_first_refresh_not_blocked_by_cooldown(self):
+        """BUG-050：`_domain_refresh_at` 初始为 0.0。
+
+        机器刚启动时 `time.monotonic()` 可能只有几百秒，`now - 0.0` 小于
+        30 分钟冷却期，首次域名刷新会被误挡。
+        """
+        manager = make_manager(["old.example"])
+        manager._domain_refresh_at = 0.0
+        manager._fetch_upstream_domains = lambda: ["new.example"]
+        manager._probe_domain = lambda domain: True
+        manager._cached_client = FakeClient(["login.example"])
+
+        self.assertTrue(manager.refresh_domains_from_upstream("startup"))
+
+        self.assertEqual(
+            manager.settings.option.client.domain["api"],
+            ["new.example", "old.example"],
+        )
+        self.assertIsNone(manager._cached_client)
+
 
 if __name__ == "__main__":
     unittest.main()

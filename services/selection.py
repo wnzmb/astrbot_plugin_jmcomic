@@ -484,8 +484,13 @@ class SelectionService:
         for index in order:
             total = info[index]["total"]
             ranges = self.merge_page_ranges(info[index]["ranges"])
-            if any(start <= 1 and end is not None and end >= total
-                   for start, end in ranges):
+            # 本章没有任何可表达的页段（典型是整章一张图都没下到，页段为 1..0）：
+            # 必须按「整章重下」输出，否则该章会从续传表达式里悄悄消失，
+            # 用户照提示重跑也补不回来（BUG-049）。
+            if not ranges or any(
+                start <= 1 and end is not None and end >= total
+                for start, end in ranges
+            ):
                 whole.append(index)
                 continue
             flush_whole()

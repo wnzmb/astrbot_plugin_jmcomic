@@ -69,9 +69,6 @@ class HistoryService:
     async def load_async(self):
         return await asyncio.to_thread(self.load)
 
-    async def save_async(self, data):
-        await asyncio.to_thread(self.save, data)
-
     async def get_user_async(self, user_id):
         return await asyncio.to_thread(self.get_user, user_id)
 

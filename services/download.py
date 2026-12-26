@@ -27,14 +27,6 @@ class DownloadService:
         )
 
     # ========== 整本下载 ==========
-    def album_cached_pages(self, folder, chapters):
-        total = 0
-        for photo in chapters or []:
-            chapter = self.cache.chapter_dir(photo, folder)
-            if chapter is not None:
-                total += len(self.cache.chapter_images(chapter))
-        return total
-
     def album_cache_ready(self, folder, chapters, expected_pages=0):
         """整本缓存是否完整。
 

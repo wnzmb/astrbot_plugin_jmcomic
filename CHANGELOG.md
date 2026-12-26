@@ -1,5 +1,39 @@
 # 更新日志
 
+## v0.7.51 - 2026-12-26
+
+### ⚡ 性能
+
+- **配额统计 84x**：`services/quota.py` 原来每发一个文件「全量读 + 全量写」`send_limits.json`，300 条记录时 39.3ms/文件、发 100 个文件累计 3.9s。改为内存为准、按「0.5 秒或累计 20 条」合并落盘，单次降到 0.47ms（发 100 个文件 47ms）
+  - 权威计数在内存，退出前由 `terminate()` 调 `flush()` 刷盘；崩溃最多丢最后一小批，方向只会让额度略宽，不会误判超额
+- **实测结论**：整体「快 100 倍」不可行——单命令纯计算只占 0.02%（0.301ms vs ~1500ms 的 HTTP 往返），计算清零的理论上限是 1.0002x。唯一随文件数线性增长的本地路径（配额）已优化，其余时间花在网络上
+
+### 🧹 清理：删除 5 处死代码（约 25 行）
+
+严格可达性审计（以 27 个 `@filter.command` + `@filter.regex` + `initialize`/`terminate` 为根追踪）后，确认**零调用**：
+
+- `core/client.py` `invalidate()`（与 `refresh_client()` 重复）
+- `services/download.py` `album_cached_pages()`
+- `services/history.py` `save_async()`
+- `services/text.py` `to_traditional()`
+- `core/downloader.py` `ProgressDownloader._album_page_count()`（真实现在 `_ProgressHooks`）
+
+### 🐛 修复：属性测试搜出的 4 个反例
+
+| 编号 | 问题 |
+|---|---|
+| BUG-049 | `resume_expr()` 把「一张图都没下到」的章节（页段 `1..0`）静默丢掉，续传表达式漏章，用户照提示重跑也补不回来 |
+| BUG-050 | `_domain_refresh_at = 0.0` 与 `time.monotonic()` 相减，机器刚重启时 `now - 0.0 < 1800`，**首次域名刷新被冷却期误挡** |
+| BUG-051 | `safe_filename(name, max_len=4)` 在空名/全非法字符时返回 8 字符 `untitled`，突破 `max_len` |
+| BUG-052 | 配额 `_last_flush = 0.0`（同 BUG-050 成因），第一次计数必然立即落盘，防抖形同虚设 |
+
+### 🧪 属性测试
+
+- 新增 `tests/test_properties.py`：**40 条 hypothesis 属性测试**，覆盖 BUG-001~052（`BUG_MATRIX` 登记每条的覆盖方式：property / deterministic，元测试反向校验矩阵不缺项）
+- 核心不变量：页段合并有序且并集不变、选章不重复不缺话、展开页段不越界、`total` 语义（真实值不丢/兜底值不误用）、转图判定、`save_target_metadata` 不缩小页数、整本完整性不看 `album.page_count`、配额算术与 24h 裁剪
+- 新增 `requirements-dev.txt`（`hypothesis>=6.0`）；未安装时属性测试自动跳过，不影响其余测试
+- 全量 **288 项 unittest** 通过
+
 ## v0.7.50 - 2026-12-23
 
 ### ⬆️ 适配 jmcomic 2.7.17
