@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.7.52 - 2026-12-26
+
+### 🐛 修复：BUG-053 部分下载缺前页时页段按源页号标注
+
+- 图片文件名的数字就是源页号（`00006.jpg` = 源第 6 页）。上游 CDN 失败缺前页时，现存 `00006~00019` 仍保留源页号，但插件把「第几张现存图片」当成了页号：`expand_page_units()` 恒从 `start=1` 起算、`clamp_unit_to_images()` 按现存张数夹取、`download_runner.py` 按位置切片 → 源 6–19 被标成 `JM43164_P031_p001-014.pdf` / 「第1-14页」
+- 修复后：`services/cache.py` 新增 `image_page_number()` / `image_page_numbers()` / `chapter_image_numbers()`；`expand_page_units()`、`clamp_unit_to_pages()`、`normalize_selected_ranges()`、`slice_images_for_unit()` 全部按源页号工作 → 缺前页时文件名为 `_p006-019`、信息页为「第6-19页」
+- `total` 仍取服务端真值（BUG-041/042 回归保持）；提示里的「只有 N 页」仍指现存张数（与 BUG-042 文案一致）；文件名不是数字序号（旧缓存/非上游命名）时退回按位置计数，行为与修前一致
+- 新增 `tests/test_selection.py:MissingLeadingPagesTest`（6 条确定性回归）+ `tests/test_properties.py:test_bug_053_partial_units_use_source_page_numbers`（属性测试），`BUG_MATRIX` 扩到 BUG-053
+- 全量 **295 项 unittest** 通过
+
 ## v0.7.51 - 2026-12-26
 
 ### ⚡ 性能

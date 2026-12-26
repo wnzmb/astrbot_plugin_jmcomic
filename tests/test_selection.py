@@ -265,5 +265,95 @@ class ResumeExprTest(unittest.TestCase):
             self.service.resume_expr([[self._unit(3, 5, 10, 100)]]), "3:005-010"
         )
 
+
+class MissingLeadingPagesTest(unittest.TestCase):
+    """BUG-053：部分下载缺前页时，页段必须按源页号标注，不能按现存张数。
+
+    真实案例：`P275013_第31话` 现存 00006.jpg~00019.jpg（14 张），
+    服务端 page_count=19，旧实现标成 `p001-014` / 第1-14页。
+    """
+
+    def _service(self, numbers):
+        paths = [f"{number:05}.jpg" for number in numbers]
+        cache = SimpleNamespace(
+            chapter_image_paths=lambda photo, album_dir=None: paths
+        )
+        return SelectionService(
+            SimpleNamespace(pdf_page_limit=100), cache, None
+        )
+
+    @staticmethod
+    def _photo(total):
+        return SimpleNamespace(
+            photo_id="275013",
+            page_arr=[f"{i:05}.webp" for i in range(total)],
+            page_count=total,
+        )
+
+    def test_expand_units_uses_source_page_numbers(self):
+        service = self._service(range(6, 20))
+        photo = self._photo(19)
+
+        units = service.expand_page_units([(1, photo, None)], None, 100)
+
+        self.assertEqual(len(units), 1)
+        self.assertEqual((units[0].start, units[0].end), (6, 19))
+        self.assertEqual(units[0].total, 19)
+        self.assertTrue(units[0].partial)
+
+    def test_expand_units_respects_requested_page_range(self):
+        service = self._service(range(6, 20))
+        photo = self._photo(19)
+
+        units = service.expand_page_units([(1, photo, (1, 10))], None, 100)
+
+        self.assertEqual([(u.start, u.end) for u in units], [(6, 10)])
+
+    def test_clamp_unit_to_pages_keeps_source_range(self):
+        photo = self._photo(19)
+        unit = PageUnit(1, photo, 1, 19, 19)
+
+        clamped = SelectionService.clamp_unit_to_pages(unit, list(range(6, 20)))
+
+        self.assertEqual((clamped.start, clamped.end), (6, 19))
+        self.assertEqual(clamped.total, 19)
+        self.assertTrue(clamped.partial)
+
+    def test_normalize_ranges_uses_source_pages_and_keeps_count_wording(self):
+        service = self._service(range(6, 20))
+        photo = self._photo(19)
+
+        result, notes = service.normalize_selected_ranges(
+            [(1, photo, (1, 10))], None
+        )
+
+        self.assertEqual(result[0][2], (6, 10))
+        self.assertEqual(len(notes), 1)
+        self.assertIn("只有14页", notes[0])
+        self.assertIn("起始页已调整为6", notes[0])
+
+    def test_slice_images_returns_surviving_pages_only(self):
+        service = self._service(range(6, 20))
+        photo = self._photo(19)
+        unit = PageUnit(1, photo, 6, 19, 19)
+        images = [f"{n:05}.jpg" for n in range(6, 20)]
+
+        selected = service.slice_images_for_unit(unit, images)
+
+        self.assertEqual(selected, images)
+
+    def test_non_numeric_names_fall_back_to_position(self):
+        service = SelectionService(
+            SimpleNamespace(pdf_page_limit=100),
+            SimpleNamespace(chapter_image_paths=lambda p, d=None: ["a.jpg", "b.jpg"]),
+            None,
+        )
+        photo = self._photo(2)
+
+        units = service.expand_page_units([(1, photo, None)], None, 100)
+
+        self.assertEqual((units[0].start, units[0].end), (1, 2))
+
+
 if __name__ == "__main__":
     unittest.main()

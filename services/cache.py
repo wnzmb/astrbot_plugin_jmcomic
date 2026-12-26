@@ -347,6 +347,34 @@ class CacheService:
             files.extend(chapter_dir.glob(pattern))
         return sorted(files, key=lambda p: p.name)
 
+    @staticmethod
+    def image_page_number(path):
+        """图片文件名的数字部分就是源页号（00006.jpg → 6）；非数字名返回 None。
+
+        部分下载缺前页时，现存图片仍保留源页号（如 00006~00019），
+        页段命名必须用它，不能拿「第几张现存图片」当页号（BUG-053）。
+        """
+        try:
+            stem = Path(path).stem
+        except TypeError:
+            return None
+        return int(stem) if stem.isdigit() else None
+
+    @classmethod
+    def image_page_numbers(cls, images):
+        """每张图片的源页号列表；任一文件名不是数字序号时返回 None。
+
+        返回 None 表示无法从文件名确定源页号，调用方应退回按位置计数。
+        """
+        numbers = [cls.image_page_number(image) for image in images or []]
+        if not numbers or any(number is None for number in numbers):
+            return None
+        return numbers
+
+    def chapter_image_numbers(self, photo, album_dir=None):
+        """章节现存图片的源页号列表；未下载或文件名非数字序号时返回 None。"""
+        return self.image_page_numbers(self.chapter_image_paths(photo, album_dir))
+
     def chapter_image_paths(self, photo, album_dir=None):
         """取章节已下载图片列表；未下载时返回空列表"""
         folder = self.chapter_dir(photo, album_dir)

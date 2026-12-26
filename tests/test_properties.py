@@ -305,8 +305,11 @@ class SelectionPropertyTest(unittest.TestCase):
             page_arr=["x"] * declared if declared else None,
             page_count=declared,
         )
+        # 与真实缓存一致：图片名 00001.jpg~，数字即源页号（BUG-053）
         cache = SimpleNamespace(
-            chapter_image_paths=lambda p, d=None: [f"{i}.jpg" for i in range(cached)]
+            chapter_image_paths=lambda p, d=None: [
+                f"{i:05}.jpg" for i in range(1, cached + 1)
+            ]
         )
         svc = SelectionService(SimpleNamespace(pdf_page_limit=limit), cache, None)
         units = svc.expand_page_units([(1, photo, (start, end))], None, limit)
@@ -341,6 +344,40 @@ class SelectionPropertyTest(unittest.TestCase):
         self.assertFalse(
             SelectionService.clamp_unit_to_images(whole, total).partial
         )
+
+    @given(first=st.integers(1, 40), count=st.integers(1, 40),
+           total=st.integers(1, 60), limit=st.integers(0, 25))
+    @hyp_settings(**FAST)
+    def test_bug_053_partial_units_use_source_page_numbers(
+        self, first, count, total, limit
+    ):
+        """BUG-053：缺前页时页段按源页号（first..last）展开，不按现存张数。"""
+        numbers = list(range(first, first + count))
+        last = numbers[-1]
+        cache = SimpleNamespace(
+            chapter_image_paths=lambda p, d=None: [
+                f"{n:05}.jpg" for n in numbers
+            ]
+        )
+        svc = SelectionService(SimpleNamespace(pdf_page_limit=limit), cache, None)
+        photo = SimpleNamespace(
+            photo_id="1",
+            page_arr=["x"] * max(total, last),
+            page_count=max(total, last),
+        )
+        units = svc.expand_page_units([(1, photo, None)], None, limit)
+        self.assertTrue(units)
+        self.assertEqual(units[0].start, first)
+        self.assertEqual(units[-1].end, last)
+        for unit in units:
+            self.assertGreaterEqual(unit.start, first)
+            self.assertLessEqual(unit.end, last)
+            if limit > 0:
+                self.assertLessEqual(unit.pages, limit)
+        # 再按实际图片夹一次也不得把源页段缩回 1..count
+        clamped = svc.clamp_unit_to_pages(units[0], numbers)
+        self.assertEqual(clamped.start, units[0].start)
+        self.assertEqual(clamped.end, units[0].end)
 
     @given(spec=st.lists(
         st.tuples(st.integers(1, 4), st.integers(1, 40), st.integers(1, 40)),
@@ -885,7 +922,7 @@ BUG_MATRIX = {
     40: "deterministic", 41: "property", 42: "property", 43: "property",
     44: "property", 45: "property", 46: "property", 47: "property",
     48: "property", 49: "property", 50: "deterministic", 51: "deterministic",
-    52: "deterministic",
+    52: "deterministic", 53: "property",
 }
 
 EXCLUDED = {5, 15, 16, 26, 28, 32, 38}
@@ -894,7 +931,7 @@ EXCLUDED = {5, 15, 16, 26, 28, 32, 38}
 class BugMatrixTest(unittest.TestCase):
     def test_matrix_covers_every_fixed_bug(self):
         """矩阵必须覆盖 BUG 索引里全部已修条目，且只排除误报/未修条目。"""
-        self.assertEqual(set(BUG_MATRIX), set(range(1, 53)) - EXCLUDED)
+        self.assertEqual(set(BUG_MATRIX), set(range(1, 54)) - EXCLUDED)
         self.assertTrue(set(BUG_MATRIX.values()) <= {"property", "deterministic"})
 
     def test_property_entries_really_exist_in_this_module(self):

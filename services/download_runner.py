@@ -375,14 +375,26 @@ class DownloadRunner:
                     if not images:
                         target_failed += 1
                         continue
-                    # 规划后图片数可能变化，按实际图片再夹一次
-                    start = max(1, min(unit.start, len(images)))
-                    end = min(unit.end, len(images))
-                    if end < start:
+                    # 规划后图片可能变化，按实际图片再夹一次；缺前页时页段按
+                    # 源页号保持 6~19，而不是按现存张数变成 1~14（BUG-053）
+                    numbers = self.selection.image_numbers(images)
+                    if numbers:
+                        unit = self.selection.clamp_unit_to_pages(unit, numbers)
+                        selected_images = self.selection.slice_images_for_unit(
+                            unit, images, numbers
+                        )
+                    else:
+                        unit = self.selection.clamp_unit_to_images(unit, len(images))
+                        start = max(1, min(unit.start, len(images)))
+                        end = min(unit.end, len(images))
+                        if end < start:
+                            target_failed += 1
+                            continue
+                        selected_images = images[start - 1:end]
+                    if not selected_images:
                         target_failed += 1
                         continue
-                    unit = self.selection.clamp_unit_to_images(unit, len(images))
-                    chapter_entries.append((unit, folder, images[start - 1:end]))
+                    chapter_entries.append((unit, folder, selected_images))
 
                 if not chapter_entries:
                     yield self.messaging.plain(event,

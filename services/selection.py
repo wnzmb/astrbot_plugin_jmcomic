@@ -359,25 +359,64 @@ class SelectionService:
         end = min(unit.end, count) if count else unit.end
         return unit._replace(start=start, end=end, total=max(unit.total, count))
 
+    @staticmethod
+    def clamp_unit_to_pages(unit, pages):
+        """按现存图片的源页号夹取页段（BUG-053）。
+
+        缺前页时现存图片是 00006~00019，页段应保持 6~19，而不是 1~14；
+        `pages` 为升序源页号列表，空列表时保持原样（调用方会跳过该段）。
+        """
+        if not pages:
+            return unit
+        lo = max(1, min(unit.start, pages[-1]))
+        hi = min(unit.end, pages[-1])
+        if hi < lo:
+            lo, hi = hi, lo
+        covered = [page for page in pages if lo <= page <= hi]
+        if covered:
+            lo, hi = covered[0], covered[-1]
+        return unit._replace(start=lo, end=hi, total=max(unit.total, pages[-1]))
+
+    def _cached_page_numbers(self, photo, album_dir):
+        """章节现存图片的源页号；缓存实现不支持或文件名非数字序号时返回 None。"""
+        getter = getattr(self.cache, "chapter_image_numbers", None)
+        if getter is not None:
+            try:
+                numbers = getter(photo, album_dir)
+            except Exception:
+                numbers = None
+            if numbers:
+                return list(numbers)
+        return self.image_numbers(self.cache.chapter_image_paths(photo, album_dir))
+
     def expand_page_units(self, selected, album_dir, page_limit):
         """把选中章节展开成页段。
 
         完整章节是一个页段；只有单章超过 page_limit 时才切成多个页段。
+        页段按「源页号」表达：部分下载缺前页时，现存 00006~00019 展开为
+        6~19，而不是 1~14（BUG-053）。
         """
         units = []
         for index, photo, page_range in selected:
-            cached_total = len(self.cache.chapter_image_paths(photo, album_dir))
+            numbers = self._cached_page_numbers(photo, album_dir)
+            cached_total = len(numbers) if numbers else len(
+                self.cache.chapter_image_paths(photo, album_dir)
+            )
             if cached_total <= 0:
                 units.append(PageUnit(index, photo, 1, 0, 0))
                 continue
             total = self.photo_page_total(photo, cached_total)
-            start, end = 1, cached_total
+            if numbers:
+                page_start, page_end = numbers[0], numbers[-1]
+            else:
+                page_start, page_end = 1, cached_total
+            start, end = page_start, page_end
             if page_range:
-                start = max(1, min(int(page_range[0]), cached_total))
+                start = max(page_start, min(int(page_range[0]), page_end))
                 end = (
-                    cached_total
+                    page_end
                     if page_range[1] is None
-                    else min(int(page_range[1]), cached_total)
+                    else min(int(page_range[1]), page_end)
                 )
                 if end < start:
                     start, end = end, start
@@ -390,6 +429,34 @@ class SelectionService:
             else:
                 units.append(PageUnit(index, photo, start, end, total))
         return units
+
+    @staticmethod
+    def image_numbers(images):
+        """每张图片的源页号（00006.jpg → 6）；任一文件名不是数字序号时返回 None。"""
+        numbers = []
+        for image in images or []:
+            stem = getattr(image, "stem", None)
+            if stem is None:
+                stem = str(image).rsplit(".", 1)[0].rsplit("/", 1)[-1]
+            if not str(stem).isdigit():
+                return None
+            numbers.append(int(stem))
+        return numbers or None
+
+    def slice_images_for_unit(self, unit, images, numbers=None):
+        """按页段取图片：有源页号时按源页号取，文件名非数字序号时按位置取。"""
+        if numbers is None:
+            numbers = self.image_numbers(images)
+        if numbers is not None and len(numbers) == len(images):
+            return [
+                image for image, page in zip(images, numbers)
+                if unit.start <= page <= unit.end
+            ]
+        start = max(1, min(unit.start, len(images)))
+        end = min(unit.end, len(images))
+        if end < start:
+            return []
+        return images[start - 1:end]
 
     @staticmethod
     def pack_units(units, max_pages=None, max_units=None):
@@ -415,30 +482,45 @@ class SelectionService:
         return groups
 
     def normalize_selected_ranges(self, selected, album_dir):
-        """下载完成后按实际图片数夹取页码，返回 (新选择, 提示)"""
+        """下载完成后按现存图片的源页号夹取页码，返回 (新选择, 提示)
+
+        缺前页时现存图片是 00006~00019：可用范围是 6~19，提示里的
+        「只有 N 页」仍指现存张数 N=14，两者含义不同（BUG-053）。
+        """
         result = []
         notes = []
         for index, photo, page_range in selected:
             if not page_range:
                 result.append((index, photo, None))
                 continue
-            total = len(self.cache.chapter_image_paths(photo, album_dir))
+            numbers = self._cached_page_numbers(photo, album_dir)
+            count = len(numbers) if numbers else len(
+                self.cache.chapter_image_paths(photo, album_dir)
+            )
             start, end = page_range
-            if total <= 0:
+            if count <= 0:
                 result.append((index, photo, page_range))
                 continue
-            if start > total:
+            page_start = numbers[0] if numbers else 1
+            page_end = numbers[-1] if numbers else count
+            if start > page_end:
                 notes.append(
-                    f"第{index}话当前缓存只有{total}页（可能下载失败），"
+                    f"第{index}话当前缓存只有{count}页（可能下载失败），"
                     f"页码 {start} 超出范围，已忽略该话"
                 )
                 continue
-            if end is not None and end > total:
+            if start < page_start:
                 notes.append(
-                    f"第{index}话当前缓存只有{total}页（可能下载失败），"
-                    f"结束页已调整为{total}"
+                    f"第{index}话当前缓存只有{count}页（可能下载失败），"
+                    f"起始页已调整为{page_start}"
                 )
-                end = total
+                start = page_start
+            if end is not None and end > page_end:
+                notes.append(
+                    f"第{index}话当前缓存只有{count}页（可能下载失败），"
+                    f"结束页已调整为{page_end}"
+                )
+                end = page_end
             if end is not None and end < start:
                 start, end = end, start
             result.append((index, photo, (start, end)))
