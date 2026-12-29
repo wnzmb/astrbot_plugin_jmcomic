@@ -183,6 +183,34 @@ class UpstreamContractTest(unittest.TestCase):
                 f"JmApiClient 缺少 {name}",
             )
 
+    # ---------- 2.7.18 目录规则与实体别名（v0.7.53 适配） ----------
+    def test_2_7_18_dir_rule_fields_used_by_plugin(self):
+        """插件的目录规则用了 Aid / Pid / Palbum_index；上游删字段会让章节目录名出错。"""
+        if not jmcompat.version_at_least("2.7.18"):
+            self.skipTest("jmcomic < 2.7.18 无此变更")
+        assert hasattr(jmcomic.JmcomicText, "clean_path_segment")
+        assert hasattr(jmcomic.DetailEntity, "_FIELD_ALIAS")
+        # title 现在是可写的规范名；插件自己读写的是 name 字段
+        assert jmcomic.JmPhotoDetail.title.fset is not None
+        assert jmcomic.JmAlbumDetail.title.fset is not None
+        # 默认规则变了，但不影响插件显式设置的规则
+        option = jmcomic.JmOption.construct({})
+        assert option.dir_rule.rule_dsl == "Bd / [JM{Pid}] {Ptitle}"
+        # 插件规则仍能解析
+        plugin_option = jmcomic.JmOption.construct(
+            {
+                "dir_rule": {
+                    "rule": "Bd/JM{Aid}/P{Pid}_第{Palbum_index}话",
+                    "base_dir": ".",
+                    "normalize_zh": "zh-cn",
+                }
+            }
+        )
+        assert plugin_option.dir_rule.rule_dsl == (
+            "Bd/JM{Aid}/P{Pid}_第{Palbum_index}话"
+        )
+        assert hasattr(jmcomic.DetailEntity, "get_dirname")
+
 
 if __name__ == "__main__":
     unittest.main()

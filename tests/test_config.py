@@ -73,6 +73,17 @@ class ConfigTest(unittest.TestCase):
             if original is not None:
                 module_config.FLAG_API_CLIENT_AUTO_UPDATE_DOMAIN = original
 
+    def test_dir_rule_stays_explicit_on_2_7_18(self):
+        """2.7.18 把上游默认目录规则改成 Bd / [JM{Pid}] {Ptitle}；插件显式规则不得被覆盖。"""
+        settings = PluginSettings.from_config({}, ROOT)
+
+        self.assertEqual(
+            settings.option.dir_rule.rule_dsl,
+            "Bd/JM{Aid}/P{Pid}_第{Palbum_index}话",
+        )
+        # 插件章节目录仍是 JM{漫画id}/P{章节id}_第N话，既有缓存路径不变
+        self.assertIn("P{Pid}", settings.option.dir_rule.rule_dsl)
+
     def test_storage_dir_overrides_download_and_zip_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             settings = PluginSettings.from_config({"storage_dir": tmp}, ROOT)

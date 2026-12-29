@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.7.53 - 2026-12-29
+
+### ⬆️ 适配 jmcomic 2.7.18
+
+- 上游 `src/jmcomic` 有 6 个文件改动：默认 `dir_rule.rule` 改为 `Bd / [JM{Pid}] {Ptitle}`（防多章同名覆盖）；目录规则支持 `AFIELD_ADVICE` / `PFIELD_ADVICE` 返回 `list`/`tuple` 动态多级展开；新增 `JmcomicText.clean_path_segment()`；`DetailEntity.title` 可写并与 `name` 双向别名；修复多章节下载空文件夹与 `save_path` 被清空（#611）
+- **无破坏性变更，插件逻辑代码未改**。契约 19 项、全量 295 项在 2.7.18 下均通过
+- 逐项核对：插件始终显式设置 `dir_rule.rule = Bd/JM{Aid}/P{Pid}_第{Palbum_index}话`，不继承上游默认；不注册 DIR advice，不受动态多级影响；只读写 `photo.name`/`album.name`（2.7.18 仍可用）；`before_photo` 钩子与进度统计在 #611 顺序调整后继续生效
+- 新增回归：`tests/test_upstream_contract.py:test_2_7_18_dir_rule_fields_used_by_plugin`、`tests/test_config.py:test_dir_rule_stays_explicit_on_2_7_18`
+- 运行时两处 `jmcomic` 已升级到 2.7.18；`docs/jmcomic-CHANGELOG.md` 已替换为 2.7.18 原文快照（SHA256 一致）
+
 ## v0.7.52 - 2026-12-26
 
 ### 🐛 修复：BUG-053 部分下载缺前页时页段按源页号标注
