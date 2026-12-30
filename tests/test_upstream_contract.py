@@ -211,6 +211,67 @@ class UpstreamContractTest(unittest.TestCase):
         )
         assert hasattr(jmcomic.DetailEntity, "get_dirname")
 
+    # ---------- 2.7.19 章节序号语义（v0.7.54 适配） ----------
+    def test_2_7_19_episode_index_is_sequential(self):
+        """2.7.19：同 sort 章节按 photo_id 去重保留，Pindex/album_index 归一化为 1..N。
+
+        插件目录命名带 `P{Pid}`（唯一）+ `Palbum_index`（展示序号），
+        依赖 `album_index` 与 `list(album)` 位置一致，且 `photo.index` 可读。
+        """
+        if not jmcompat.version_at_least("2.7.19"):
+            self.skipTest("jmcomic < 2.7.19 无此变更")
+        album = jmcomic.JmAlbumDetail(
+            album_id="1307338",
+            scramble_id="220980",
+            name="t",
+            episode_list=[
+                ("1296215", "11", "第11篇"),
+                ("1422712", "12", "无修正A"),
+                ("1421722", "12", "无修正B"),
+                ("1422712", "12", "无修正A"),  # 重复 photo_id（HTML 双套 DOM）
+                ("1415764", "13", "无修正C"),
+            ],
+            page_count=4,
+            pub_date="",
+            update_date="",
+            likes="",
+            views="",
+            comment_count=0,
+            works=[],
+            actors=[],
+            tags=[],
+            authors=[],
+            related_list=[],
+        )
+        # 同 sort 不同章节都要保留（2.7.18 会按 sort 去重丢掉一章）
+        assert [ep[0] for ep in album.episode_list] == [
+            "1296215",
+            "1422712",
+            "1421722",
+            "1415764",
+        ]
+        photos = list(album)
+        assert [p.album_index for p in photos] == [1, 2, 3, 4]
+        assert [p.index for p in photos] == [1, 2, 3, 4]
+        # Psort / sort 保留源站原始值
+        assert [p.sort for p in photos] == [11, 12, 12, 13]
+        # 插件目录规则字段仍可用
+        props = photos[2].get_properties_dict()
+        assert props["Pindex"] == 3
+        assert props["Palbum_index"] == 3
+        assert props["Pid"] == "1421722"
+        assert "Psort" in props
+        # 未关联本子的单章节（series_id==0 即 is_single_album）：sort=2 仍回退为 1
+        detached = jmcomic.JmPhotoDetail(
+            photo_id="1", scramble_id="1", name="x", series_id="0",
+            sort=2, from_album=None,
+        )
+        assert detached.album_index == 1
+        # 2.7.19 永久网域重定向辅助函数
+        assert hasattr(jmcomic.JmModuleConfig, "_step_html_redirect")
+        assert hasattr(jmcomic.JmModuleConfig, "get_html_domain_all")
+        assert hasattr(jmcomic.JmModuleConfig, "get_html_url")
+
 
 if __name__ == "__main__":
     unittest.main()

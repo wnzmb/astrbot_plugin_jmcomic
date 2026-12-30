@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.7.54 - 2026-12-30
+
+### ⬆️ 适配 jmcomic 2.7.19
+
+- 上游 `src/jmcomic` 有 4 个文件改动：**同 `sort` 章节不再丢章**（`distinct_episode()` 改按 `photo_id` 去重，#611）；章节序号 `Pindex`/`album_index`/`index` 由源站 `sort` 改为列表位置连续 `1..N`，`Psort`/`sort` 保留原值；`get_html_url()` 兼容永久网域多跳 301/302 链；同步 APK `2.1.17` 与运行时域名（`DOMAIN_API_LIST` 换新 4 个、`DOMAIN_IMAGE_LIST` 增补到 11 个）
+- **无破坏性变更，插件逻辑代码未改**。契约 20 项、全量 297 项在 2.7.19 下均通过
+- 逐项核对：插件目录规则 `Bd/JM{Aid}/P{Pid}_第{Palbum_index}话` 用唯一 `P{Pid}` + 展示序号，同 `sort` 章节不会撞名；`-c` 选章用 `list(album)` 位置枚举，与 `album_index` 一致；插件不调 `get_html_url`，只调 `get_html_domain_all()`；`DOMAIN_API_LIST` 动态读取
+- 新增契约测试：`tests/test_upstream_contract.py:test_2_7_19_episode_index_is_sequential`
+- 运行时两处 `jmcomic` 已升级到 2.7.19；`docs/jmcomic-CHANGELOG.md` 已替换为 2.7.19 原文快照（SHA256 一致）
+
 ## v0.7.53 - 2026-12-29
 
 ### ⬆️ 适配 jmcomic 2.7.18
